@@ -1,0 +1,42 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lb": {
+      "$cat": {
+        "$key": {
+          ".read": true,
+          ".indexOn": ["s"],
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 16 && newData.child('s').isNumber() && newData.child('s').val() >= 0 && newData.child('s').val() <= 100000000"
+          }
+        }
+      }
+    },
+    "names": {
+      "$uid": {
+        ".read": true,
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "lobbies": {
+      "$lobby": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "!newData.exists() || (newData.hasChildren(['title', 'status']) && newData.child('title').isString() && newData.child('title').val().length <= 40)",
+        "players": {
+          "$uid": {
+            ".validate": "!newData.exists() || (newData.child('n').isString() && newData.child('n').val().length <= 16)"
+          }
+        },
+        "emo": {
+          ".indexOn": ["t"],
+          "$e": {
+            ".validate": "newData.child('u').val() === auth.uid && newData.child('e').isString() && newData.child('e').val().length <= 8"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,69 @@
+// Small UI helpers shared by all screens.
+import * as audio from './audio.js';
+
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+export const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const overlay = () => document.getElementById('overlay');
+const app = () => document.getElementById('app');
+
+export function closeOverlay() {
+  const o = overlay();
+  o.className = 'hidden'; o.innerHTML = '';
+  app().classList.remove('title-mode');
+}
+
+// shows html in the overlay; actions maps data-a values to handlers
+export function dialog(html, actions = {}, { cls = '', wide = false, bare = false } = {}) {
+  const o = overlay();
+  o.className = cls;
+  o.innerHTML = bare ? html : `<div class="dlg${wide ? ' wide' : ''}">${html}</div>`;
+  bind(actions);
+  return o;
+}
+
+export function bind(actions, root = overlay()) {
+  $$('[data-a]', root).forEach((b) => b.addEventListener('click', (e) => {
+    audio.unlockAudio(); audio.sfx.click();
+    const f = actions[b.dataset.a];
+    if (f) f(b, e);
+  }));
+}
+
+export function toast(msg, ms = 2600, onclick = null) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = '';
+  t.onclick = onclick;
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+export function floater(text, x, y, cls = '') {
+  const el = document.createElement('div');
+  el.className = 'fl ' + cls;
+  el.textContent = text;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  document.getElementById('floaters').appendChild(el);
+  setTimeout(() => el.remove(), cls.includes('big') ? 1700 : 1150);
+}
+
+// simple prompt inside our own dialog style; resolves with the text or null
+export function ask(title, text, { value = '', placeholder = '', ok = 'OK', max = 16 } = {}) {
+  return new Promise((resolve) => {
+    dialog(`<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}<input class="inp" maxlength="${max}" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="btns"><button class="btn primary" data-a="ok">${ok}</button><button class="btn" data-a="cancel">Abbrechen</button></div>`, {
+      ok: () => { const v = $('#overlay .inp').value.trim(); if (v) resolve(v); },
+      cancel: () => resolve(null),
+    });
+    const inp = $('#overlay .inp');
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp.value.trim()) resolve(inp.value.trim()); });
+    setTimeout(() => inp.focus(), 50);
+  });
+}
+
+export function starsHTML(n, total = 3) {
+  return [...Array(total)].map((_, i) => `<svg class="${i < n ? 'on' : ''}"><use href="#i-star"/></svg>`).join('');
+}

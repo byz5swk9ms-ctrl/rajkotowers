@@ -5,6 +5,8 @@ export const rankOf = (c) => c % 13;
 export const suitOf = (c) => (c / 13) | 0;
 export const isRed = (c) => suitOf(c) === 1 || suitOf(c) === 2;
 export const JOKER = 52;
+export const NO_SPELLS = { joker: 0, blitz: 0, shuffle: 0, undo: 0 };
+export const HINTS_PER_LEVEL = 3;
 
 // Tableau geometry: 28 cards in 4 rows. pos is in "bottom-row card units".
 export const ROWS = [[1.5, 4.5, 7.5], [1, 2, 4, 5, 7, 8], [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]];
@@ -80,8 +82,8 @@ export class Game {
     this.misses = 0;
     this.penalties = 0;
     this.elapsed = 0;
-    this.spells = { joker: 0, blitz: 0, shuffle: 0, ...(opts.spells || {}) };
-    if (!this.helpers) this.spells = { joker: 0, blitz: 0, shuffle: 0 };
+    this.spells = { ...NO_SPELLS, ...(this.helpers ? opts.spells : null) };
+    this.hintsLeft = this.helpers ? HINTS_PER_LEVEL : 0;
     this.spellsUsed = 0;
     this.peaksDone = [false, false, false];
     this.history = [];
@@ -144,10 +146,12 @@ export class Game {
   }
   push() { if (!this.helpers) return; this.history.push(this.snapshot()); if (this.history.length > 200) this.history.shift(); }
   undo() {
-    if (!this.helpers) return false;
+    if (!this.helpers || this.spells.undo <= 0) return false;
     const s = this.history.pop();
     if (!s) return false;
+    const left = this.spells.undo - 1;
     Object.assign(this, JSON.parse(s));
+    this.spells.undo = left; // taking a move back gives other helpers back, but never the undo itself
     return true;
   }
 

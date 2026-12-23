@@ -27,14 +27,14 @@ export function unlockAudio() {
     sfxBus = ctx.createGain(); sfxBus.gain.value = 0.5; sfxBus.connect(dry); sfxBus.connect(verb);
     musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(dry); musicBus.connect(verb);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume(); // iOS also reports 'interrupted'
   if (musicOn && !musicTimer) startMusic();
 }
 export function setSound(on) { soundOn = on; }
 export function setMusic(on) { musicOn = on; if (!ctx) return; on ? startMusic() : stopMusic(); }
 export function setTheme(t) { mood = t; }
 export function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-export function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
+export function resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
 
 // a soft bell: fundamental + two inharmonic partials, smooth envelope, low-passed
 function bell(freq, { vol = 0.2, dur = 1.0, when = 0, bus = null, bright = 1 } = {}) {

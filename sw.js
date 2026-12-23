@@ -1,5 +1,5 @@
 // Service worker: caches the whole game so it runs offline. Bump VERSION on every release.
-const VERSION = 'rt-2.0.0';
+const VERSION = 'rt-3.0.0';
 const FILES = [
   './',
   'index.html',
@@ -14,6 +14,7 @@ const FILES = [
   'js/levels.js',
   'js/logo.js',
   'js/main.js',
+  'js/match.js',
   'js/mp.js',
   'js/net.js',
   'js/profile.js',
@@ -21,6 +22,8 @@ const FILES = [
   'js/ui.js',
   'js/vendor/firebase.js',
   'js/vendor/qrcode.js',
+  'assets/img/home-sky.svg',
+  'assets/img/home-castle.svg',
   'assets/img/bg-w1.svg',
   'assets/img/bg-w2.svg',
   'assets/img/bg-w3.svg',
@@ -45,13 +48,15 @@ const FILES = [
   'assets/img/icon-192.png',
   'assets/img/icon-512.png',
   'assets/img/apple-touch-icon.png',
-  'assets/fonts/Cinzel-600.woff2',
   'assets/fonts/Cinzel-800.woff2',
   'assets/fonts/CinzelDecorative-700.woff2',
-  'assets/fonts/PirataOne-400.woff2',
+  'assets/fonts/Nunito-600.woff2',
+  'assets/fonts/Nunito-700.woff2',
+  'assets/fonts/Nunito-800.woff2',
 ];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)));
+  // 'reload' bypasses the browser's HTTP cache, otherwise old and new files could get mixed
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -66,4 +71,3 @@ self.addEventListener('fetch', (e) => {
     return res;
   }).catch(() => caches.match('index.html'))));
 });
-self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); });

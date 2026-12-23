@@ -6,14 +6,17 @@ Magisches Karten-Solitär für Browser und Handy (installierbare Web-App / PWA).
 
 ## Regeln
 Räume alle 28 Karten der drei Türme ab. Eine offene Karte darf auf die Ablage, wenn sie um eins höher oder niedriger ist
-(Ass ↔ König geht rundherum). Passt nichts, ziehst du vom Stapel. Zauber: Joker, Blitz, Mischen.
+(Ass ↔ König geht rundherum). Passt nichts, ziehst du vom Stapel.
+Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jeder Sorte, danach 2 bis 3 zufällige pro 10 neu geschaffte Level.
 
 ## Aufbau
 - `index.html`, `css/`, `js/` – das komplette Spiel, kein Build-Schritt nötig
 - `js/engine.js` – Spiellogik und Löser
 - `js/levels.js` – 100 Level, alle garantiert lösbar (erzeugt mit `node tools/genlevels.mjs`)
-- `sw.js` – Offline-Cache. **Bei jeder Änderung `VERSION` in `sw.js` erhöhen**, sonst sehen Handys die alte Version.
-- `tools/make_assets.py` – erzeugt Hintergründe und App-Icons
+- `js/mp.js`, `js/match.js`, `js/net.js` – Multiplayer: Bildschirme, Match-Regeln, Firebase
+- `sw.js` – Offline-Cache. **Bei jeder Änderung `VERSION` in `sw.js` und `js/main.js` erhöhen**, sonst sehen Handys die alte Version.
+- `tools/make_assets.py`, `tools/make_home.py` – erzeugen Hintergründe und App-Icons
+- `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator
 
 ## Lokal starten
 ```

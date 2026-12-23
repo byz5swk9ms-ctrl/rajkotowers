@@ -7,6 +7,7 @@ import { P } from './profile.js';
 
 const app = $('#app'), stage = $('#stage'), board = $('#board'), towersEl = $('#towers');
 export const T = { game: null, G: null, cfg: null, busy: false, paused: true, ended: true, blitzArmed: false, world: 0 };
+const AUTOHINT_LEVELS = 3; // free hints only while learning the game
 const cardEls = new Map();
 const jokerEls = [];
 let timer = 0, lastTick = 0, hintTimer = 0, idleTimer = 0, lastWarn = -1, countdownEl = null;
@@ -177,7 +178,7 @@ export function render() {
 
 export function updateHud() {
   const g = T.game;
-  $('#h-label').textContent = T.cfg.label;
+  $('#h-label').innerHTML = T.cfg.label;
   $('#h-score').textContent = fmt(g.score);
   const st = g.streak;
   $('#c-mult').textContent = '×' + st;
@@ -186,8 +187,9 @@ export function updateHud() {
   [...bar.children].forEach((e, i) => { e.classList.toggle('on', i < Math.min(st, 10)); e.classList.toggle('mark', i === 2 || i === 9); });
   $('#combo').classList.toggle('zero', st === 0);
   if (T.cfg.mode === 'single') {
-    $('#btn-undo').disabled = !g.history.length;
-    for (const k of ['joker', 'blitz', 'shuffle']) { $('#n-' + k).textContent = g.spells[k]; $('#btn-' + k).disabled = g.spells[k] <= 0; }
+    $('#btn-hint').disabled = g.hintsLeft <= 0; $('#n-hint').textContent = g.hintsLeft;
+    for (const k of ['undo', 'joker', 'blitz', 'shuffle']) { $('#n-' + k).textContent = g.spells[k]; $('#btn-' + k).disabled = g.spells[k] <= 0; }
+    if (!g.history.length) $('#btn-undo').disabled = true;
     $('#btn-blitz').classList.toggle('armed', T.blitzArmed);
   }
   updateTime();
@@ -365,7 +367,8 @@ export function undo() {
 export function showHint(auto = false) {
   clearHint();
   const h = T.game.hint();
-  if (!h) return;
+  if (!h || (!auto && T.game.hintsLeft <= 0)) return;
+  if (!auto) { T.game.hintsLeft--; updateHud(); T.cfg.onAction && T.cfg.onAction({ type: 'hint' }); }
   if (h.slot !== undefined) cardEls.get(T.game.tableau[h.slot]).classList.add('hint');
   else if (T.game.stock.length) cardEls.get(T.game.stock[T.game.stock.length - 1]).classList.add('stockhint');
   if (!auto) audio.sfx.click();
@@ -374,8 +377,8 @@ export function showHint(auto = false) {
 function clearHint() { clearTimeout(hintTimer); board.querySelectorAll('.hint,.stockhint').forEach((e) => e.classList.remove('hint', 'stockhint')); }
 export function resetIdle() {
   clearTimeout(idleTimer);
-  if (!T.cfg || !T.cfg.helpers || !P.settings.autohint || T.ended) return;
-  idleTimer = setTimeout(() => { if (!T.paused && !T.ended) showHint(true); }, T.cfg.level <= 3 ? 6000 : 12000);
+  if (!T.cfg || !T.cfg.helpers || !P.settings.autohint || T.ended || T.cfg.level > AUTOHINT_LEVELS) return;
+  idleTimer = setTimeout(() => { if (!T.paused && !T.ended) showHint(true); }, 6000);
 }
 
 function checkStuck() {
@@ -405,7 +408,9 @@ function tick() {
   if (cfg.startAt) {
     const now = cfg.now();
     if (now < cfg.startAt) { showCountdown(Math.ceil((cfg.startAt - now) / 1000)); return; }
-    if (countdownEl) { hideCountdown(); T.paused = false; T.busy = false; }
+    // do not rely on the countdown having been visible: a sleeping phone can skip it
+    hideCountdown();
+    if (T.paused) { T.paused = false; if (!T.dealing) T.busy = false; }
     g.elapsed = (now - cfg.startAt) / 1000;
   } else {
     const t = performance.now();
@@ -420,7 +425,7 @@ function tick() {
 }
 
 function showCountdown(n) {
-  if (!countdownEl) { countdownEl = document.createElement('div'); countdownEl.id = 'countdown'; stage.appendChild(countdownEl); T.busy = true; }
+  if (!countdownEl) { countdownEl = document.createElement('div'); countdownEl.id = 'countdown'; stage.appendChild(countdownEl); }
   if (countdownEl.textContent !== String(n)) { countdownEl.textContent = n; countdownEl.classList.remove('pulse'); void countdownEl.offsetWidth; countdownEl.classList.add('pulse'); audio.sfx.tick(); }
 }
 function hideCountdown() { if (countdownEl) { countdownEl.remove(); countdownEl = null; audio.sfx.open(); } }
@@ -428,8 +433,8 @@ function hideCountdown() { if (countdownEl) { countdownEl.remove(); countdownEl 
 function setupControls(cfg) {
   const c = $('#controls');
   if (cfg.mode === 'single') {
-    c.innerHTML = `<button class="cbtn" id="btn-undo"><svg><use href="#i-undo"/></svg><span>Zurück</span></button>
-      <button class="cbtn" id="btn-hint"><svg><use href="#i-hint"/></svg><span>Tipp</span></button>
+    c.innerHTML = `<button class="cbtn spell" id="btn-undo"><svg><use href="#i-undo"/></svg><span>Zurück</span><em id="n-undo">0</em></button>
+      <button class="cbtn" id="btn-hint"><svg><use href="#i-hint"/></svg><span>Tipp</span><em id="n-hint">0</em></button>
       <button class="cbtn spell" id="btn-joker"><svg><use href="#i-joker"/></svg><span>Joker</span><em id="n-joker">0</em></button>
       <button class="cbtn spell" id="btn-blitz"><svg><use href="#i-blitz"/></svg><span>Blitz</span><em id="n-blitz">0</em></button>
       <button class="cbtn spell" id="btn-shuffle"><svg><use href="#i-shuffle"/></svg><span>Mischen</span><em id="n-shuffle">0</em></button>`;
@@ -447,9 +452,10 @@ function setupControls(cfg) {
 // cfg: { mode, label, level, seed, round, helpers, timed, spells, startAt, now, world, onAction, onEnd, onStuck, controlsHTML, bindControls }
 export function startRound(cfg, resumeState = null) {
   T.cfg = cfg; T.world = cfg.world || 0;
-  T.ended = false; T.blitzArmed = false; T.busy = false; lastWarn = -1;
+  T.ended = false; T.blitzArmed = false; T.busy = false; T.dealing = false; lastWarn = -1;
   ensureCards();
-  cardEls.forEach((el) => { el.classList.remove('gone', 'hint', 'target', 'stockhint'); el.style.opacity = ''; });
+  cardEls.forEach((el) => { el.classList.remove('gone', 'hint', 'target', 'stockhint'); el.style.opacity = ''; el.style.transitionDelay = ''; });
+  hideCountdown();
   T.game = resumeState ? Game.fromJSON(resumeState) : new Game(cfg.seed, { round: cfg.round, helpers: cfg.helpers, timed: cfg.timed !== false, spells: cfg.spells });
   jokerEls.forEach((e) => e.remove()); jokerEls.length = 0;
   app.classList.toggle('mp', cfg.mode !== 'single');
@@ -465,18 +471,21 @@ export function startRound(cfg, resumeState = null) {
     for (let i = 0; i < 28; i++) place(cardEls.get(g.tableau[i]), G.stock.x, G.stock.y, G.stock.s, 0, 200 + i);
     void board.offsetWidth;
     app.classList.remove('noanim');
-    T.busy = true;
+    T.busy = T.dealing = true;
     audio.sfx.deal();
     for (let i = 0; i < 28; i++) cardEls.get(g.tableau[i]).style.transitionDelay = (i * 26) + 'ms';
     render();
     setTimeout(() => {
+      if (T.game !== g) return; // another round has started meanwhile
       cardEls.forEach((el) => { el.style.transitionDelay = ''; });
+      T.dealing = false;
       g.faceUp = faces;
       render(); audio.sfx.flip();
-      if (!(cfg.startAt && cfg.now() < cfg.startAt)) T.busy = false;
+      T.busy = false;
       resetIdle();
     }, 28 * 26 + 380);
   } else {
+    g.updateFaces(); // the game may have been saved while the cards were still being dealt
     app.classList.add('noanim'); render(); g.gone.forEach((id) => { const el = cardEls.get(id); if (el) el.style.visibility = 'hidden'; }); void board.offsetWidth; app.classList.remove('noanim');
     resetIdle();
   }

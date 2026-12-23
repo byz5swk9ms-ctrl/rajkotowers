@@ -1,28 +1,6 @@
-@font-face {
-  font-family: 'Cinzel Decorative';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url(../assets/fonts/CinzelDecorative-700.woff2) format('woff2');
-}
-@font-face {
-  font-family: 'Cinzel';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url(../assets/fonts/Cinzel-600.woff2) format('woff2');
-}
-@font-face {
-  font-family: 'Cinzel';
-  font-style: normal;
-  font-weight: 800;
-  font-display: swap;
-  src: url(../assets/fonts/Cinzel-800.woff2) format('woff2');
-}
-@font-face {
-  font-family: 'Pirata One';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url(../assets/fonts/PirataOne-400.woff2) format('woff2');
-}
+/* Nunito (rounded, SIL Open Font License) for the whole game, Cinzel only for the logo. */
+@font-face { font-family: 'Nunito'; font-weight: 400 600; font-display: swap; src: url(../assets/fonts/Nunito-600.woff2) format('woff2'); }
+@font-face { font-family: 'Nunito'; font-weight: 700; font-display: swap; src: url(../assets/fonts/Nunito-700.woff2) format('woff2'); }
+@font-face { font-family: 'Nunito'; font-weight: 800 900; font-display: swap; src: url(../assets/fonts/Nunito-800.woff2) format('woff2'); }
+@font-face { font-family: 'Cinzel'; font-weight: 800; font-display: swap; src: url(../assets/fonts/Cinzel-800.woff2) format('woff2'); }
+@font-face { font-family: 'Cinzel Decorative'; font-weight: 700; font-display: swap; src: url(../assets/fonts/CinzelDecorative-700.woff2) format('woff2'); }

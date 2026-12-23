@@ -55,8 +55,15 @@ export const WORLDS = [
     tower: ['#07020f', '#24113d', '#030006', '#9b4dff'], seg: ['linear-gradient(90deg,#9b4dff,#7ff6ff)', '#9b4dff', 'rgba(255,255,255,.1)'] }),
 ];
 
+// Start screen and all menus: always the look of the logo (dark, orange, purple), no matter which level is next.
+export const HOME = W({ name: 'Start', fx: 'embers', dark: true, color: '#ff8a3d',
+  ui: ['rgba(40,18,52,.82)', 'linear-gradient(180deg,rgba(48,21,60,.97),rgba(26,11,38,.98))', 'rgba(255,164,96,.34)', '#fbeadd', '#c9a9bd', '#ffc58a', '#fff3e6', '#ffa347'],
+  btn: ['linear-gradient(180deg,rgba(94,46,104,.92),rgba(62,28,76,.94))', '#ffe3c8'], prim: ['linear-gradient(180deg,#ffbe5c,#f2702a)', '#33100c'],
+  back: ['linear-gradient(160deg,#6a2a5c,#2a1036)', '#ffb36b', 'none', '✦', '#ffc58a'],
+  tower: ['#1a0c22', '#3a1a40', '#120818', '#ffb347'], seg: ['linear-gradient(90deg,#ffbe5c,#f2702a)', '#ff8a3d', 'rgba(255,255,255,.13)'] });
+
 export function applyWorld(i) {
-  const w = WORLDS[i % WORLDS.length];
+  const w = i === 'home' ? HOME : WORLDS[i % WORLDS.length];
   const [panel, dlg, line, text, sub, title, num, accent] = w.ui;
   const v = {
     '--text': text, '--title': title, '--sub': sub, '--num': num, '--accent': accent,
@@ -68,11 +75,10 @@ export function applyWorld(i) {
     '--badge': accent, '--badget': w.dark ? '#120818' : '#ffffff',
     '--hint': w.dark ? '#ffe08a' : '#ff8a3d', '--hintglow': w.dark ? 'rgba(255,210,110,.85)' : 'rgba(255,138,61,.75)',
     '--shadow': w.dark ? 'rgba(0,0,0,.5)' : 'rgba(30,50,90,.22)',
-    '--bgimg': `url(assets/img/bg-w${(i % 10) + 1}.svg)`, '--topimg': `url(assets/img/top-w${(i % 10) + 1}.svg)`,
   };
   const b = document.body;
   for (const k in v) b.style.setProperty(k, v[k]);
   b.classList.toggle('light', !w.dark);
-  b.dataset.world = (i % 10) + 1;
+  b.dataset.world = i === 'home' ? i : (i % 10) + 1;
   return w;
 }

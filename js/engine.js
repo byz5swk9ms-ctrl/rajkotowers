@@ -61,6 +61,11 @@ export function fits(a, b) {
   return d === 1 || d === 12;
 }
 
+// Compact move log of a game without helpers: one letter per card (its slot), '-' + letter for a wrong click,
+// '.' for drawing. Same seed + same log = same table, so spectators only need these few characters.
+const SLOT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZab';
+export const parseLog = (log) => String(log || '').match(/-?[A-Za-b]|\./g) || [];
+
 export class Game {
   // opts: { round, spells, helpers (undo/hints/spells allowed), timed }
   constructor(seed, opts = {}) {
@@ -88,8 +93,18 @@ export class Game {
     this.peaksDone = [false, false, false];
     this.history = [];
     this.result = null;
+    if (!this.helpers) this.log = '';
     this.updateFaces();
   }
+
+  // performs one entry of a move log, returns the event like play() / draw()
+  step(token) { return token === '.' ? this.draw() : this.play(SLOT_CHARS.indexOf(token.slice(-1))); }
+  static replay(seed, opts, log) {
+    const g = new Game(seed, { ...opts, helpers: false });
+    parseLog(log).forEach((t) => g.step(t));
+    return g;
+  }
+  note(token) { if (this.log !== undefined) this.log += token; }
 
   static fromJSON(o) {
     const g = Object.create(Game.prototype);
@@ -183,6 +198,7 @@ export class Game {
     this.push();
     const pile = this.choosePile(i);
     const card = this.tableau[i];
+    this.note(SLOT_CHARS[i]);
     this.removed[i] = true;
     this.piles[pile].push(card);
     this.streak++;
@@ -199,6 +215,7 @@ export class Game {
   }
 
   miss(i) {
+    this.note('-' + SLOT_CHARS[i]);
     const pen = Math.min(this.score, this.R.penalty);
     this.score -= pen;
     this.misses++;
@@ -209,6 +226,7 @@ export class Game {
   draw() {
     if (!this.stock.length) return null;
     this.push();
+    this.note('.');
     const closed = this.piles.slice(1).map((p) => p[p.length - 1]);
     this.piles.slice(1).forEach((p) => this.gone.push(...p));
     this.piles = [this.piles[0]];

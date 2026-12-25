@@ -11,7 +11,7 @@ import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
 
-export const VERSION = '3.0.0';
+export const VERSION = '3.1.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -211,7 +211,7 @@ function startDaily() {
 }
 
 // ---------------------------------------------------------------- menus
-function inGame() { return B.T.game && !B.T.ended && B.T.cfg && B.T.cfg.mode !== 'mp'; }
+function inGame() { return B.T.game && !B.T.ended && B.T.cfg && !MP.active(); }
 
 export function titleScreen() {
   B.pause();
@@ -284,8 +284,8 @@ function levelMap() {
 
 function pauseMenu() {
   const cfg = B.T.cfg;
+  if (MP.active()) return MP.menu();
   if (!B.T.game || B.T.ended) return titleScreen();
-  if (cfg.mode === 'mp') return MP.menu();
   B.pause();
   const label = cfg.mode === 'daily' ? 'Tägliche Challenge' : `Level ${level} · ${WORLDS[worldOf(level)].name}`;
   dialog(`<h2>Pause</h2><p>${label}. Die Zeit ist angehalten.</p>

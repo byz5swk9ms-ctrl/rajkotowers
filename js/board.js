@@ -234,7 +234,7 @@ function inStock(x, y) {
   return x >= s.x - 10 && x <= s.x + w + 10 && y >= s.y - 10 && y <= s.y + h + 10;
 }
 board.addEventListener('pointerdown', (e) => {
-  if (!T.game || T.paused || T.ended || T.busy) return;
+  if (!T.game || T.paused || T.ended || T.busy || T.cfg.mode === 'watch') return;
   audio.unlockAudio();
   const r = stage.getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -248,8 +248,11 @@ function onCard(i) {
   if (T.blitzArmed) return doBlitz(i);
   const g = T.game;
   const ev = g.play(i);
-  if (!ev) return;
-  const el = cardEls.get(g.tableau[i]);
+  if (ev) showPlay(ev, i);
+}
+
+function showPlay(ev, i) {
+  const el = cardEls.get(T.game.tableau[i]);
   if (ev.type === 'miss') {
     audio.sfx.miss();
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
@@ -266,7 +269,7 @@ function onCard(i) {
 function afterPlay(ev) {
   const g = T.game, wc = wasteCenter(ev.pile || 0);
   audio.sfx.play(ev.streak || 1);
-  comboBuzz(ev.streak || 0);
+  if (T.cfg.mode !== 'watch') comboBuzz(ev.streak || 0);
   if (ev.gained) floater('+' + fmt(ev.gained), wc.x, wc.y - T.G.ch * 0.4);
   if (P.settings.fx) setTimeout(() => fx.burst(wc.x, wc.y, 10 + Math.min(ev.streak || 1, 12) * 2, 0.8), 180);
   if (ev.streak >= 3) { const c = $('#combo'); c.classList.remove('hot'); void c.offsetWidth; c.classList.add('hot'); }
@@ -288,6 +291,7 @@ function afterPlay(ev) {
     }, 250);
   });
   T.cfg.onAction && T.cfg.onAction(ev);
+  if (T.cfg.mode === 'watch') return;
   if (ev.won) return end('won');
   checkStuck();
 }
@@ -297,10 +301,18 @@ function onStock() {
   if (T.blitzArmed) { T.blitzArmed = false; clearTargets(); updateHud(); }
   const ev = T.game.draw();
   if (!ev) return;
-  audio.sfx.draw();
-  render();
+  showDraw();
   T.cfg.onAction && T.cfg.onAction(ev);
   checkStuck();
+}
+
+function showDraw() { audio.sfx.draw(); render(); }
+
+// spectating: shows the next move of the watched player on the table
+export function watchStep(token) {
+  const ev = T.game.step(token);
+  if (!ev) return;
+  if (ev.type === 'draw') showDraw(); else showPlay(ev, ev.slot);
 }
 
 function clearTargets() { board.querySelectorAll('.target').forEach((e) => e.classList.remove('target')); }
@@ -421,7 +433,7 @@ function tick() {
   updateTime();
   const left = Math.ceil(g.timeLeft);
   if (left <= 5 && left !== lastWarn && left > 0) { lastWarn = left; audio.sfx.tick(); }
-  if (g.timed && g.timeLeft <= 0) end('timeout');
+  if (g.timed && g.timeLeft <= 0 && cfg.mode !== 'watch') end('timeout');
 }
 
 function showCountdown(n) {

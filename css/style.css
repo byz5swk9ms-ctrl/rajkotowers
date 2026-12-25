@@ -319,9 +319,9 @@ h3.sec small { font-family: var(--fui); font-size: 11px; color: var(--sub); }
 .mprank span.me { border-color: var(--accent); box-shadow: 0 0 8px var(--segglow); }
 .mprank span.done { opacity: .65; }
 .mprank b { color: var(--num); }
-.emopop { position: absolute; right: 10px; bottom: 90px; z-index: 95; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px; border-radius: 16px; background: var(--dlg); border: 1.5px solid var(--pline); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); animation: pop .2s var(--ease); }
-.emopop button, .emorow button { font-size: 28px; width: 48px; height: 48px; border-radius: 12px; }
-.emopop button:active, .emorow button:active { transform: scale(.85); background: rgba(127, 127, 127, .2); }
+.emopop { position: absolute; right: 10px; bottom: 90px; z-index: 95; max-width: min(340px, calc(100% - 20px)); max-height: calc(100% - 100px); overflow-y: auto; padding: 8px; border-radius: 16px; background: var(--dlg); border: 1.5px solid var(--pline); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); animation: pop .2s var(--ease); }
+.emogrid button, .emorow button { font-size: 28px; width: 48px; height: 48px; border-radius: 12px; }
+.emogrid button:active, .emorow button:active { transform: scale(.85); background: rgba(127, 127, 127, .2); }
 .emorow { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; margin-top: 10px; }
 .emobubble { position: fixed; bottom: 18%; z-index: 300; pointer-events: none; display: flex; flex-direction: column; align-items: center; animation: emoUp 2.6s ease-out forwards; }
 .emobubble span { font-size: 46px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .5)); }
@@ -453,9 +453,39 @@ h3.sec small { font-family: var(--fui); font-size: 11px; color: var(--sub); }
   .bgl.home { background-position: center bottom -46vh, center; }
   .grid { grid-template-columns: repeat(10, 1fr); gap: 8px; } .lv { font-size: 17px; border-radius: 14px; } .lv .st svg { width: 10px; height: 10px; }
 }
-.emorow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 420px; margin: 10px auto 0; } .emorow button { width: auto; }
+.emorow { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); max-width: 440px; margin: 10px auto 0; } .emorow button { width: auto; }
 .qrbox { width: 210px; } .btn.sm { white-space: nowrap; }
 @media (max-width: 560px) { .qrbox { width: 210px; } .qrbox svg { width: 170px; margin: 0 auto; } }
 /* with many players only the list scrolls, countdown and button stay visible */
-.standings { max-height: max(150px, calc(100vh - 500px)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.standings { max-height: max(150px, calc(100vh - 620px)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .fin .standings { max-height: none; }
+
+/* ---------------------------------------------------------------- v3.1: speech bubbles, spectating */
+.emogrid { display: grid; grid-template-columns: repeat(5, 48px); gap: 4px; justify-content: center; }
+.sayrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 5px; margin: 8px auto 0; max-width: 460px; }
+.sayrow button { min-height: 36px; padding: 0 10px; border-radius: 16px 16px 16px 5px; font-size: 13.5px; font-weight: 700; background: var(--bbg); border: 1.5px solid var(--pline); color: var(--btext); transition: transform .16s var(--ease); }
+.sayrow button:active { transform: scale(.93); }
+.say { position: fixed; left: 50%; top: calc(var(--sat) + 22px + var(--lane) * 78px); z-index: 300; pointer-events: none; max-width: 88vw; padding: 8px 20px 11px; border-radius: 24px; text-align: center; white-space: nowrap;
+  background: #fffaf2; color: #33163f; box-shadow: 0 10px 30px rgba(10, 2, 18, .45); animation: sayIn 3.4s var(--ease) both; }
+.say::after { content: ''; position: absolute; left: 28px; bottom: -9px; border: 10px solid transparent; border-top-color: #fffaf2; border-bottom: 0; border-left-width: 3px; }
+.say small { display: block; font-size: 12px; font-weight: 700; color: #9a5a34; } .say b { font-size: 21px; font-weight: 800; line-height: 1.2; }
+.say.me { background: #ffd9a3; } .say.me::after { border-top-color: #ffd9a3; }
+.say.small { top: auto; bottom: calc(var(--sab) + 12px); padding: 5px 16px 7px; } .say.small b { font-size: 16px; } .say.small::after { display: none; }
+@keyframes sayIn { 0% { opacity: 0; transform: translate(-50%, 24px) scale(.6); } 8% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 12%, 88% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+.pick { margin: 10px 0; padding: 10px 12px 12px; border-radius: 18px; background: rgba(127, 127, 127, .14); font-size: 15px; }
+.pickrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.pickrow button { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 15px; border-radius: 16px; font-weight: 700; background: var(--bbg); border: 1.5px solid var(--pline); color: var(--btext); }
+.pickrow button.on { background: var(--prim); color: var(--primt); }
+.pickrow svg { width: 19px; height: 19px; }
+.pickbar { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; } .pickbar::-webkit-scrollbar { display: none; }
+.pickbar button { flex: none; min-height: 42px; padding: 0 13px; border-radius: 14px; background: var(--bbg); border: 1.5px solid var(--pline); font-size: 13px; font-weight: 700; color: var(--btext); white-space: nowrap; }
+.pickbar button i { font-style: normal; color: var(--sub); margin-right: 5px; } .pickbar button.me { border-color: var(--accent); box-shadow: 0 0 8px var(--segglow); } .pickbar button.done { opacity: .5; }
+.hlevel .eye { display: inline-block; width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+.mp #controls { padding: 0 8px; }
+.hlevel b em { font-style: normal; display: inline-block; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+@media (orientation: landscape) and (max-height: 560px) {
+  /* standings on the left, countdown and reactions on the right: everything in reach within the ten seconds */
+  .dlg.wide:has(.mpcols) { width: min(800px, 100%); }
+  .mpcols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; align-items: start; }
+  .mpcols .standings { max-height: none; } .mpcols .nextbox { margin-top: 0; } .mpcols .btn.big { min-height: 46px; }
+}

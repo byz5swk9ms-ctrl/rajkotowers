@@ -1,6 +1,7 @@
 // Multiplayer end to end against the local Firebase emulator (database + auth, project demo-rajkotowers) and a server on :8765.
 // node tools/mptest.cjs <players> <scenario> [screenshot folder]
 // scenarios: ready (everybody presses ready) | timer (nobody does) | host (the host disappears in round 2) | reload | leave
+//   watch (3+ players: finished and eliminated players spectate, the table must match move by move)
 const { chromium, devices } = require('playwright');
 const N = +(process.argv[2] || 2), SC = process.argv[3] || 'ready', DIR = process.argv[4];
 const ROUNDS = SC === 'timer' ? 4 : 10;
@@ -22,16 +23,24 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
   for (const p of P.slice(1)) { await p.goto(`${U}&lobby=${LOB}`); await p.waitForSelector('.lobby'); }
   await P[0].waitForTimeout(400); await shot(P[0], 'lobby');
   for (const p of P) await p.tap('#btn-ready');
-  let alive = P.slice(), lastEnd = 0;
+  let alive = P.slice(), lastEnd = 0, watched = 0;
   for (let r = 1; r <= ROUNDS; r++) {
     let act = [];
-    await Promise.all(alive.map((p) => p.waitForFunction((k) => { const s = __rt.MP_state(); return s === `game-${k}` || s === `wait-${k}`; }, r, { timeout: 25000 }).catch(async () => fail(`Runde ${r} startet nicht bei ${p.nm}: ${await st(p)} ${errs.slice(-2)}`))));
+    await Promise.all(alive.map((p) => p.waitForFunction((k) => { const s = __rt.MP_state(); return s === `game-${k}` || s === `wait-${k}` || s === `watch-${k}`; }, r, { timeout: 25000 }).catch(async () => fail(`Runde ${r} startet nicht bei ${p.nm}: ${await st(p)} ${errs.slice(-2)}`))));
     for (const p of alive) if (await st(p) === `game-${r}`) act.push(p);
     await Promise.all(act.map((p) => p.waitForFunction(() => !__rt.B.T.paused && !__rt.B.T.busy, null, { timeout: 15000 })));
     if (lastEnd) gaps.push(((Date.now() - lastEnd) / 1000).toFixed(1));
     // everybody spams emojis, the reason for the old bug
-    await Promise.all(act.map(async (p) => { await p.tap('#btn-emo'); await p.tap('#emopop button'); }));
+    await Promise.all(act.map(async (p) => { await p.tap('#btn-emo'); await p.tap('#emopop [data-e]'); }));
     if (SC === 'reload' && r === 2) { await act[1].reload(); await act[1].waitForFunction(() => __rt.MP_state() === 'game-2', null, { timeout: 10000 }).catch(() => fail('kommt nach Neuladen nicht zurück')); }
+    // eliminated players choose somebody to watch; from the next round on the choice is kept
+    const outs = SC === 'watch' ? alive.filter((p) => !act.includes(p)) : [];
+    const target = act[act.length - 1];
+    for (const p of outs) {
+      if (!(await p.evaluate(() => __rt.MP_state().startsWith('watch')))) await p.tap(`.pickrow button:has-text("${target.nm}")`);
+      else if ((await p.textContent('#h-label')) !== target.nm) await p.tap(`#watchbar button:has-text("${target.nm}")`);
+      await p.waitForFunction((n) => document.querySelector('#h-label').textContent === n, target.nm, { timeout: 5000 }).catch(() => fail('kein Zuschauen bei ' + p.nm));
+    }
     // real taps on cards
     await Promise.all(act.map(async (p, i) => { for (let k = 0; k < 5 + i * 2; k++) {
       const xy = await p.evaluate(() => { const B = __rt.B, g = B.T.game, G = B.T.G, R = document.getElementById('stage').getBoundingClientRect(), pl = g.playable(); if (B.T.ended) return null;
@@ -41,6 +50,27 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     if (SC === 'host' && r === 2) { await alive[0].context().close(); alive = alive.slice(1); act = act.slice(1); }
     if (SC === 'leave' && r === 3) { await act[1].evaluate(() => __rt.MP.menu()); await act[1].tap('[data-a=leave]'); await act[1].tap('[data-a=yes]'); alive = alive.filter((p) => p !== act[1]); act = act.filter((p) => alive.includes(p)); }
     await act[0].evaluate(() => __rt.B.end('stuck'));
+    if (SC === 'watch') {
+      if (act.length > 1) { // finished early: watch the last player as well
+        await act[0].waitForSelector('.pickrow button', { timeout: 5000 }); if (r === 1) await shot(act[0], 'pick');
+        await act[0].tap(`.pickrow button:has-text("${target.nm}")`);
+      }
+      const viewers = [...outs, ...(act.length > 1 ? [act[0]] : [])];
+      const state = (p) => p.evaluate(() => { const g = __rt.B.T.game; return JSON.stringify([g.removed, g.faceUp, g.piles, g.stock, g.score, g.streak]); });
+      // a few more moves (also a wrong click) while they are watching
+      if (target !== act[0]) await target.evaluate(async () => { const B = __rt.B, G = B.T.G, R = document.getElementById('stage').getBoundingClientRect();
+        for (let k = 0; k < 6; k++) { const g = B.T.game; let i = g.playable()[0];
+          if (k === 2) { const bad = [...Array(28).keys()].find((x) => g.isExposed(x) && !g.canPlay(x)); if (bad !== undefined) i = bad; }
+          const [x, y] = i === undefined ? [G.stock.x + 20, G.stock.y + 30] : [G.tab[i].x + G.cw / 2, G.tab[i].y + G.ch * 0.85];
+          document.getElementById('board').dispatchEvent(new PointerEvent('pointerdown', { clientX: x + R.left, clientY: y + R.top, bubbles: true })); await new Promise((s) => setTimeout(s, 150)); } });
+      if (target !== act[0]) for (const v of viewers) { const want = await state(target); let got; for (let k = 0; k < 40 && got !== want; k++) { got = await state(v); await v.waitForTimeout(120); } if (got !== want) fail(`Runde ${r}: ${v.nm} sieht einen anderen Tisch als ${target.nm}`); watched++; }
+      const v = viewers[0];
+      if (v && target !== act[0]) {
+        const before = await state(v), xy = await v.evaluate(() => { const G = __rt.B.T.G; return [G.stock.x + 20, G.stock.y + 30]; }); await v.touchscreen.tap(...xy); if (await state(v) !== before) fail('Zuschauer kann mitspielen');
+        await v.tap('#btn-emo'); await v.waitForTimeout(300); if ([1, 9].includes(r)) await shot(v, 'watch' + r); await v.tap('#emopop [data-q=robi]'); await target.waitForSelector('.say'); if (r === 1) { await target.waitForTimeout(400); await shot(target, 'say-game'); await shot(v, 'watching'); }
+        await act[0].tap('#btn-overview');
+      }
+    }
     if (act.length > 1) { await act[0].waitForSelector('.standings', { timeout: 5000 }); await act[0].tap('.emorow button'); if (r === 1) { await act[0].waitForTimeout(600); await shot(act[0], 'wait'); }
       // the waiting screen must not be rebuilt all the time (the "hanging" of the old version)
       const n = await act[0].evaluate(() => new Promise((res) => { let k = 0; const o = new MutationObserver(() => k++); o.observe(document.getElementById('overlay'), { childList: true }); setTimeout(() => { o.disconnect(); res(k); }, 1500); }));
@@ -52,6 +82,8 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     const tot = await Promise.all(alive.map((p) => p.$$eval('.standings .srow > b', (e) => e.map((x) => x.textContent).join(' '))));
     if (new Set(tot).size !== 1) fail('Ranglisten verschieden: ' + tot.join(' | '));
     await alive[0].tap('.emorow button');
+    await alive[alive.length - 1].tap('.sayrow [data-q=king]');
+    if (SC === 'watch') { await alive[0].waitForSelector('.say'); await alive[0].waitForTimeout(300); if ([1, 8].includes(r)) await shot(alive[0], 'say' + r); for (const p of alive) if (await p.$('.pick')) { await shot(p, 'out' + r); break; } }
     if (SC === 'timer') { if (r === 1) { await alive[0].waitForTimeout(700); await shot(alive[0], 'results'); } if (r === ROUNDS) break; continue; }
     for (const p of alive) { const btn = await p.$('#btn-next:not([disabled])'); if (btn) await btn.tap().catch(() => {}); if (p === alive[0] && [1, 8].includes(r)) { await p.waitForTimeout(150); await shot(p, 'ready' + r); } }
     if (SC === 'leave' && alive.length < 2) break;
@@ -64,6 +96,7 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
       await Promise.all(P.map((p) => p.waitForFunction(() => __rt.MP_state() === 'game-1', null, { timeout: 15000 }).catch(() => fail('Revanche startet nicht'))));
     }
   }
-  console.log(`OK ${N} Spieler, ${SC}. Sekunden von Rangliste bis Spielbeginn: ${gaps.join(' ')}`, errs.length ? '\nWarnungen: ' + [...new Set(errs)].slice(0, 6).join('\n') : '');
+  if (SC === 'watch' && !watched) fail('niemand hat zugeschaut');
+  console.log(`OK ${N} Spieler, ${SC}.${watched ? ` ${watched}x zugeschaut.` : ''} Sekunden von Rangliste bis Spielbeginn: ${gaps.join(' ')}`, errs.length ? '\nWarnungen: ' + [...new Set(errs)].slice(0, 6).join('\n') : '');
   await b.close();
 })().catch((e) => fail(e));

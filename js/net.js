@@ -133,7 +133,7 @@ export async function leaveLobby(key) {
   } catch (e) { console.warn(e); }
 }
 
-// The latest emoji is stored at its sender: players/<uid>/emo = { e, t }
-export function sendEmoji(key, e) {
-  if (uid) update(`lobbies/${key}/players/${uid}`, { emo: { e, t: serverNow() } }).catch(() => {});
+// The latest reaction is stored at its sender: players/<uid>/emo = { e: emoji, t: time, q: id of a phrase (speech bubble only) }
+export function sendReaction(key, r) {
+  if (uid) update(`lobbies/${key}/players/${uid}`, { emo: { ...r, t: serverNow() } }).catch(() => {});
 }

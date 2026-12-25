@@ -16,7 +16,8 @@ Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jede
 - `js/mp.js`, `js/match.js`, `js/net.js` – Multiplayer: Bildschirme, Match-Regeln, Firebase
 - `sw.js` – Offline-Cache. **Bei jeder Änderung `VERSION` in `sw.js` und `js/main.js` erhöhen**, sonst sehen Handys die alte Version.
 - `tools/make_assets.py`, `tools/make_home.py` – erzeugen Hintergründe und App-Icons
-- `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator
+- `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator (`watch`: auch Zuschauer)
+- `tools/soundtest.cjs` – misst, dass kein Klang schrill wird, auch nicht bei langen Kombos
 
 ## Lokal starten
 ```

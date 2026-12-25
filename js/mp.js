@@ -1,7 +1,7 @@
 // RajkoTowers – multiplayer: private lobbies, 10 synced rounds, eliminations, emoji, winner.
 // The rules of a match live in match.js, this file is network + screens.
 import { MP_POOL } from './levels.js';
-import { rules } from './engine.js';
+import { rules, Game, parseLog } from './engine.js';
 import * as audio from './audio.js';
 import * as fx from './fx.js';
 import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask } from './ui.js';
@@ -12,12 +12,17 @@ import * as M from './match.js';
 import qrcode from './vendor/qrcode.js';
 
 const { ROUNDS, sumRs, rsOf } = M;
-const EMOJIS = ['👍', '😂', '😮', '😎', '🔥', '😭', '😡', '🎉'];
+const EMOJIS = ['👍', '😂', '😮', '😎', '🔥', '😭', '😡', '🎉', '🖕'];
+// speech bubbles: only the id travels, so nobody can send other texts
+const PHRASES = {
+  danke: 'Danke!', noob: 'Noob!', loser: 'Loser!', gg: 'Gut gespielt!', king: 'Ich bin der King!', luck: 'Nur Glück gehabt!',
+  robi: 'Robi ist der Krasseste!', next: 'Dich krieg ich!',
+};
 const OFFLINE_MS = 12000;    // offline this long: the round no longer waits for this player
 const SETTLE_DELAY = 1200;   // lets the last player see the end of the round
 const BACKUP_DELAY = 1800;   // if the host's phone sleeps, the next player moves the match on
 let H = null;                // hooks from main.js
-const fresh = () => ({ key: null, l: null, unsub: [], playing: '', screen: '', view: '', menu: false, stateKey: '', due: '', dueAt: 0, driving: 0, offAt: {}, emoSeen: null, lastEmo: 0, lastRes: null, downAt: 0 });
+const fresh = () => ({ key: null, l: null, unsub: [], playing: '', screen: '', view: '', menu: false, stateKey: '', due: '', dueAt: 0, driving: 0, offAt: {}, emoSeen: null, lastEmo: 0, lastRes: null, downAt: 0, watch: null, table: null, noLive: {} });
 let S = fresh();
 
 export function setup(hooks) { H = hooks; }
@@ -36,6 +41,7 @@ const isHost = () => hostUid() === uidMe();
 const stateKey = (l) => `${l.match || 0}|${l.status}|${l.round}`;
 const roundKey = (l = S.l) => `${l.match}:${l.round}`;
 const mpRunning = () => B.T.cfg && B.T.cfg.mode === 'mp' && !B.T.ended;
+const canPlay = (l, p) => p.inMatch && !p.out && rsOf(p, l.round) === undefined;
 export function shortNum(n) { return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2).replace('.', ',') + ' Mio' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
 
 function lobbyUrl(key) { return `${location.origin}${location.pathname}?lobby=${encodeURIComponent(key)}${new URLSearchParams(location.search).has('emu') ? '&emu' : ''}`; }
@@ -49,7 +55,7 @@ function view(id, shell, parts, actions = {}) {
   const o = $('#overlay');
   if (S.view !== id || !$(`[data-view="${id}"]`, o)) {
     dialog(`<div data-view="${id}">${shell}</div>`, actions, { wide: true });
-    $$('.emorow button', o).forEach((b) => { b.onclick = () => sendEmo(b.dataset.e); });
+    bindReactions(o);
     S.view = id;
   }
   for (const [k, html] of Object.entries(parts)) {
@@ -57,7 +63,12 @@ function view(id, shell, parts, actions = {}) {
     if (el && el._html !== html) { el.innerHTML = html; el._html = html; }
   }
 }
-const emoRow = () => `<div class="emorow">${EMOJIS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>`;
+const emoButtons = () => EMOJIS.map((e) => `<button data-e="${e}">${e}</button>`).join('');
+const sayButtons = () => Object.entries(PHRASES).map(([k, t]) => `<button data-q="${k}">${t}</button>`).join('');
+const reactRow = () => `<div class="emorow">${emoButtons()}</div><div class="sayrow">${sayButtons()}</div>`;
+function bindReactions(root, after = () => {}) {
+  $$('[data-e],[data-q]', root).forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); react(b.dataset); after(); }; });
+}
 
 // ---------------------------------------------------------------- entry points
 export function rejoinHTML() {
@@ -109,16 +120,17 @@ export async function joinByKey(key) {
 }
 
 function enter(key) {
-  leaveWatch();
+  unwatchLobby();
   S = fresh();
   S.key = key;
   P.mpLobby = key; save();
   S.unsub = [net.watch(path(), onLobby), net.keepPresence(key, onConnection)];
   S.timer = setInterval(drive, 500);
 }
-function leaveWatch() { S.unsub.forEach((f) => f()); S.unsub = []; clearInterval(S.timer); }
+function unwatchLobby() { S.unsub.forEach((f) => f()); S.unsub = []; clearInterval(S.timer); }
 function close() {
-  leaveWatch();
+  unwatchLobby();
+  closeTable();
   if (B.T.cfg && B.T.cfg.mode === 'mp') B.stopRound();
   closeEmoPop();
   S = fresh();
@@ -148,7 +160,7 @@ export function menu() {
   dialog(`<h2>Match</h2><p>${running ? 'Die Zeit läuft weiter, auch während dieses Fenster offen ist!' : 'Lobby „' + esc(S.l ? S.l.title : '') + '“'}</p>
     <div class="btns"><button class="btn primary" data-a="go">${running ? 'Weiterspielen' : 'Zurück zum Match'}</button><button class="btn" data-a="leave">Match verlassen</button></div>`, {
     go: back,
-    leave: () => dialog('<h2>Wirklich verlassen?</h2><p>Du scheidest aus dem Match aus und kannst nicht mehr zurück.</p><div class="btns"><button class="btn primary" data-a="no">Nein, bleiben</button><button class="btn" data-a="yes">Ja, verlassen</button></div>', { no: back, yes: () => leave() }),
+    leave: () => dialog(`<h2>Wirklich verlassen?</h2><p>${me() && me().out ? 'Dann kannst du nicht mehr zuschauen.' : 'Du scheidest aus dem Match aus und kannst nicht mehr zurück.'}</p><div class="btns"><button class="btn primary" data-a="no">Nein, bleiben</button><button class="btn" data-a="yes">Ja, verlassen</button></div>`, { no: back, yes: () => leave() }),
   });
 }
 
@@ -176,14 +188,14 @@ function render() {
     S.stateKey = sk; S.menu = false;
     P.mpSeen = l.status === 'round' || l.status === 'results' ? Date.now() : 0; save();
   }
-  if (l.status !== 'round' && mpRunning()) B.stopRound();
-  if (l.status === 'round' && m.inMatch && !m.out && rsOf(m, l.round) === undefined) {
+  if (l.status !== 'round') { closeTable(); if (mpRunning()) B.stopRound(); }
+  if (l.status === 'round' && canPlay(l, m)) {
     if (S.playing !== roundKey()) startMpRound(); else updateRank();
     return;
   }
   if (S.menu) return;
   if (l.status === 'lobby') lobbyScreen();
-  else if (l.status === 'round') waitScreen();
+  else if (l.status === 'round') { if (!watchScreen()) waitScreen(); }
   else if (l.status === 'results') resultsScreen();
   else if (l.status === 'done') finalScreen();
 }
@@ -255,16 +267,17 @@ function bindMpControls(c) {
 function toggleEmoPop() {
   if ($('#emopop')) return closeEmoPop();
   const pop = document.createElement('div'); pop.id = 'emopop'; pop.className = 'emopop';
-  pop.innerHTML = EMOJIS.map((e) => `<button data-e="${e}">${e}</button>`).join('');
+  // phrases only for spectators: nobody has time to read a menu in the middle of a round
+  pop.innerHTML = `<div class="emogrid">${emoButtons()}</div>${S.table ? `<div class="sayrow">${sayButtons()}</div>` : ''}`;
   $('#stage').appendChild(pop);
-  $$('button', pop).forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); sendEmo(b.dataset.e); pop.remove(); }; });
+  bindReactions(pop, closeEmoPop);
 }
 function closeEmoPop() { const p = $('#emopop'); if (p) p.remove(); }
-function sendEmo(e) {
+function react({ e, q }) {
   const t = Date.now();
   if (t - S.lastEmo < 900) return;
   S.lastEmo = t;
-  net.sendEmoji(S.key, e);
+  net.sendReaction(S.key, q ? { e: '💬', q } : { e }); // versions before 3.1 only know e
 }
 function readEmojis() {
   const first = !S.emoSeen;
@@ -276,6 +289,7 @@ function readEmojis() {
   });
 }
 function showEmoji(p) {
+  if (Object.keys(PHRASES).includes(p.emo.q)) return showPhrase(p);
   const el = document.createElement('div');
   el.className = 'emobubble';
   el.style.left = (12 + Math.random() * 70) + '%';
@@ -284,33 +298,52 @@ function showEmoji(p) {
   setTimeout(() => el.remove(), 2600);
 }
 
+const LANES = [null, null, null];
+function showPhrase(p) {
+  const playing = mpRunning() || !!S.table; // cards on screen: only one small bubble at the bottom, never on top of them
+  let k = playing ? 0 : LANES.findIndex((x) => !x || !x.isConnected);
+  if (k < 0) k = LANES.reduce((a, x, i) => (x.dataset.t < LANES[a].dataset.t ? i : a), 0);
+  if (LANES[k]) LANES[k].remove();
+  const el = LANES[k] = document.createElement('div');
+  el.className = `say${playing ? ' small' : ''}${p.uid === uidMe() ? ' me' : ''}`;
+  el.dataset.t = Date.now(); el.style.setProperty('--lane', k);
+  el.innerHTML = `<small>${esc(p.n)}</small><b>${PHRASES[p.emo.q]}</b>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
 function startMpRound() {
   const l = S.l, r = l.round, uid = uidMe();
   S.playing = roundKey(); S.screen = 'game'; S.view = '';
-  closeOverlay(); closeEmoPop();
+  closeTable(); closeOverlay(); closeEmoPop();
+  if (!me().out) S.watch = null;
   H.applyTheme(r - 1);
   const saved = P.mpGame && P.mpGame.key === S.key && P.mpGame.match === l.match && P.mpGame.round === r ? P.mpGame.game : null;
-  let lastSent = 0;
-  const sendLive = (force) => {
-    const t = Date.now();
-    if (!force && t - lastSent < 700) return;
-    lastSent = t;
-    const g = B.T.game;
-    mine({ live: { r, s: g.score, c: g.cleared } });
+  // m = move log for spectators. Sent at most every 700 ms, the last move is never left out.
+  const live = (g, s, more) => ({ r, s, c: g.cleared, ...(typeof g.log === 'string' ? { m: g.log } : {}), ...more });
+  let lastSent = 0, sendT = 0;
+  const sendLive = () => {
+    if (sendT) return;
+    sendT = setTimeout(() => {
+      sendT = 0;
+      if (S.playing !== roundKey() || !mpRunning()) return;
+      lastSent = Date.now();
+      mine({ live: live(B.T.game, B.T.game.score) });
+    }, Math.max(0, 700 - (Date.now() - lastSent)));
   };
   B.startRound({
     mode: 'mp', label: `Runde ${r}<small>/${ROUNDS}</small>`, level: r, seed: l.seeds[r - 1], round: r, helpers: false, timed: true, world: Math.min(9, r - 1),
     startAt: l.start, now: net.serverNow,
     controlsHTML: mpControls(), bindControls: bindMpControls,
     onAction: () => {
-      sendLive(false);
+      sendLive();
       P.mpGame = { key: S.key, match: l.match, round: r, game: B.T.game.toJSON() };
       save();
     },
     onEnd: (reason, res) => {
       const m = me();
       const prevTotal = sumRs(m, r - 1);
-      mine({ [`rs/r${r}`]: res.total, total: prevTotal + res.total, live: { r, s: res.total, c: B.T.game.cleared, done: true } });
+      mine({ [`rs/r${r}`]: res.total, total: prevTotal + res.total, live: live(B.T.game, res.total, { done: true }) });
       P.mpGame = null;
       P.stats.mpRounds++;
       H.recordStats(B.T.game, res.won, res.total);
@@ -326,24 +359,119 @@ function startMpRound() {
   }, saved);
   updateRank();
 }
-function updateRank() {
-  const el = $('#mprank'); if (!el || !S.l) return;
+function liveRanking() {
   const r = S.l.round, uid = uidMe();
-  const list = M.stillIn(S.l).map((p) => {
-    const live = p.uid === uid && B.T.game && S.playing === roundKey() ? B.T.game.score : (p.live && p.live.r === r ? p.live.s : 0);
+  return M.stillIn(S.l).map((p) => {
+    const live = p.uid === uid && mpRunning() && S.playing === roundKey() ? B.T.game.score : rsOf(p, r) ?? (p.live && p.live.r === r ? p.live.s : 0);
     return { ...p, cur: sumRs(p, r - 1) + live };
   }).sort((a, b) => b.cur - a.cur);
+}
+function updateRank() {
+  const el = $('#mprank'); if (!el || !S.l) return;
+  const r = S.l.round, uid = uidMe(), list = liveRanking();
   const html = list.slice(0, 5).map((p, i) => `<span class="${p.uid === uid ? 'me' : ''}${p.live && p.live.done && p.live.r === r ? ' done' : ''}"><i>${i + 1}</i>${esc(p.n)} <b>${shortNum(p.cur)}</b></span>`).join('');
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 setInterval(() => {
   if (!S.key || !S.l) return;
   if (S.screen === 'game') updateRank();
+  else if (S.screen === 'watch') { if (!S.menu) render(); }
   else if (!S.menu && S.screen === 'wait' && S.l.status === 'round') waitScreen();
   else if (S.screen === 'results') tickResults();
 }, 500);
 
-// ---------------------------------------------------------------- waiting / spectating during a round
+// ---------------------------------------------------------------- spectating: the table of another player
+// Whoever is out or has finished the round picks a player. S.watch = the choice (kept for the next rounds),
+// S.table = the table that is on screen. The moves come from the log in players/<uid>/live/m.
+const WATCH_STEP = 260;
+const logOf = (l, p) => (p.live && p.live.r === l.round && typeof p.live.m === 'string' ? p.live.m : '');
+// who can be watched: in a round everybody still playing, in the standings everybody who plays the next round
+const watchable = (l) => M.stillIn(l).filter((p) => p.uid !== uidMe() && !p.left && (l.status !== 'round' || canPlay(l, p)));
+
+function pickHTML(l, title) {
+  const list = watchable(l);
+  if (!list.length || (l.status === 'results' && M.isOver(l))) return '';
+  return `<div class="pick"><b>${title}</b><div class="pickrow">${list.map((p) => `<button data-watch="${esc(p.uid)}" class="${S.watch === p.uid ? 'on' : ''}"><svg><use href="#i-eye"/></svg>${esc(p.n)}</button>`).join('')}</div></div>`;
+}
+// one listener on the container: its buttons are replaced when the list changes
+function bindPick() {
+  const el = $('[data-p="pick"]'); if (!el || el.onclick) return;
+  el.onclick = (e) => {
+    const b = e.target.closest('[data-watch]'); if (!b) return;
+    audio.unlockAudio(); audio.sfx.click();
+    S.watch = S.l.status !== 'round' && S.watch === b.dataset.watch ? null : b.dataset.watch;
+    render();
+  };
+}
+
+function closeTable() {
+  if (!S.table) return;
+  clearInterval(S.table.timer);
+  S.table = null;
+  if (B.T.cfg && B.T.cfg.mode === 'watch') B.stopRound();
+  closeEmoPop();
+}
+function stopWatching() { S.watch = null; closeTable(); render(); }
+
+// returns false if there is nothing to watch, then the live standings are shown
+function watchScreen() {
+  const l = S.l, r = l.round, p = S.watch && players().find((x) => x.uid === S.watch);
+  if (S.hold > Date.now()) return false;
+  if (!p || p.left) { S.watch = null; closeTable(); return false; }
+  const key = `${roundKey()}:${p.uid}`, open = S.table && S.table.key === key;
+  if (!p.inMatch || p.out) { S.watch = null; closeTable(); return false; }
+  if (!open && !canPlay(l, p)) { closeTable(); return false; }
+  if (p.live && p.live.r === r && p.live.c > 0 && typeof p.live.m !== 'string') {
+    toast(`Bei ${p.n} geht Zuschauen erst nach dem App-Update.`, 3500);
+    S.watch = null; closeTable(); return false;
+  }
+  if (!open) openTable(l, p, key);
+  const T = S.table, tokens = parseLog(logOf(l, p));
+  if (tokens.length < T.done || tokens.slice(0, T.done).join('') !== T.tokens.slice(0, T.done).join('')) { closeTable(); openTable(l, p, key); }
+  S.table.tokens = tokens;
+  updateWatchBar();
+  // finished: leave the last picture for a moment, then show the standings with the other players
+  if (!canPlay(l, p) && S.table.done >= tokens.length) {
+    if (!S.table.endAt) { S.table.endAt = Date.now() + 2200; toast(`${p.n} ist fertig: ${fmt(rsOf(p, r) || 0)} Punkte`, 2200); }
+    else if (Date.now() > S.table.endAt) { closeTable(); return false; }
+  }
+  return true;
+}
+function openTable(l, p, key) {
+  closeTable();
+  const r = l.round, seed = l.seeds[r - 1], log = logOf(l, p), tokens = parseLog(log);
+  S.screen = 'watch'; S.view = '';
+  closeOverlay(); closeEmoPop();
+  $('#toast').classList.add('hidden');
+  H.applyTheme(r - 1);
+  const running = tokens.length || net.serverNow() > l.start;
+  S.table = { key, uid: p.uid, tokens, done: tokens.length, last: 0 };
+  B.startRound({
+    mode: 'watch', label: `<svg class="eye"><use href="#i-eye"/></svg><em>${esc(p.n)}</em>`, level: r, seed, round: r, helpers: false, timed: true, world: Math.min(9, r - 1),
+    startAt: l.start, now: net.serverNow,
+    controlsHTML: `<button class="cbtn" id="btn-overview"><svg><use href="#i-stats"/></svg><span>Übersicht</span></button><div class="mprank pickbar" id="watchbar"></div><button class="cbtn" id="btn-emo"><svg><use href="#i-smile"/></svg><span>Reagieren</span></button>`,
+    bindControls: (c) => {
+      $('#btn-overview', c).onclick = () => { audio.sfx.click(); stopWatching(); };
+      $('#btn-emo', c).onclick = () => toggleEmoPop();
+      $('#watchbar', c).onclick = (e) => { const b = e.target.closest('[data-watch]'); if (b && b.dataset.watch !== S.watch) { audio.sfx.click(); S.watch = b.dataset.watch; render(); } };
+    },
+  }, running ? Game.replay(seed, { round: r }, log).toJSON() : null);
+  S.table.timer = setInterval(() => {
+    const T = S.table;
+    if (!T || T.done >= T.tokens.length || B.T.busy || B.T.paused) return;
+    if (Date.now() - T.last < (T.tokens.length - T.done > 4 ? WATCH_STEP / 2 : WATCH_STEP)) return;
+    T.last = Date.now();
+    B.watchStep(T.tokens[T.done++]);
+  }, 60);
+}
+function updateWatchBar() {
+  const el = $('#watchbar'); if (!el) return;
+  const ok = new Set(watchable(S.l).map((p) => p.uid));
+  const html = liveRanking().map((p, i) => `<button class="${p.uid === S.watch ? 'me' : ''}${ok.has(p.uid) ? '' : ' done'}" ${ok.has(p.uid) ? `data-watch="${esc(p.uid)}"` : 'disabled'}><i>${i + 1}</i>${esc(p.n)} <b>${shortNum(p.cur)}</b></button>`).join('');
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
+}
+
+// ---------------------------------------------------------------- waiting during a round
 function waitScreen() {
   const l = S.l, r = l.round, m = me(), uid = uidMe();
   if (S.hold > Date.now()) return; // the end of my own round is still on screen
@@ -356,14 +484,16 @@ function waitScreen() {
   }).sort((a, b) => b.cur - a.cur);
   const left = Math.max(0, Math.ceil((l.start + rules(r).time * 1000 - net.serverNow()) / 1000));
   const own = S.lastRes && S.lastRes.k === roundKey() ? S.lastRes.res : null;
-  view(`wait-${roundKey()}`, `<h2>${m.out || !own ? `Runde ${r} läuft` : own.won ? 'Geschafft!' : 'Runde vorbei'}</h2><div data-p="own"></div>
-    <p class="sub" data-p="left"></p><div class="standings" data-p="list"></div>${emoRow()}
-    <div class="btns"><button class="btn quiet" data-a="menu">Match verlassen</button></div>`, {
-    own: m.out ? `<div class="reward neg">Du bist nach Runde ${m.out} ausgeschieden. Du kannst weiter zuschauen.</div>`
+  view(`wait-${roundKey()}`, `<div class="mpcols"><div><h2>${m.out || !own ? `Runde ${r} läuft` : own.won ? 'Geschafft!' : 'Runde vorbei'}</h2><div data-p="own"></div>
+    <p class="sub" data-p="left"></p><div data-p="pick"></div><div class="standings" data-p="list"></div></div><div>${reactRow()}
+    <div class="btns"><button class="btn quiet" data-a="menu">Match verlassen</button></div></div></div>`, {
+    pick: pickHTML(l, 'Bei wem möchtest du zuschauen?'),
+    own: m.out ? `<div class="reward neg">Du bist nach Runde ${m.out} ausgeschieden.</div>`
       : own ? `<div class="reward">Deine Runde: <b>${fmt(own.total)}</b> Punkte</div>` : '',
     left: `Live-Stand · die anderen haben noch höchstens ${left} s`,
     list: list.map((p, i) => `<div class="srow${p.uid === uid ? ' me' : ''}"><span class="rk">${i + 1}</span><span class="nm">${esc(p.n)}${p.on ? '' : ' <small>offline</small>'}</span><span class="rs">${p.done ? '✓ ' : 'spielt … '}${fmt(p.s)}</span><b>${fmt(p.cur)}</b></div>`).join(''),
   }, { menu: () => menu() });
+  bindPick();
 }
 
 // ---------------------------------------------------------------- standings after each round
@@ -388,13 +518,14 @@ function resultsScreen() {
   const danger = nextE ? act.slice(-nextE).map((p) => p.uid) : [];
   const own = S.lastRes && S.lastRes.k === roundKey() ? S.lastRes.res : null;
   const canReady = m.inMatch && !m.out;
-  view(id, `<h2>${r >= ROUNDS ? 'Endstand' : `Stand nach Runde ${r}`}</h2><div data-p="ann"></div>
+  view(id, `<div class="mpcols"><div><h2>${r >= ROUNDS ? 'Endstand' : `Stand nach Runde ${r}`}</h2><div data-p="ann"></div><div data-p="pick"></div>
     <div class="standings" data-p="list"></div>
-    ${own ? `<details class="mybd"><summary>Deine Runde: ${fmt(own.total)} Punkte</summary>${bdHTML(own)}</details>` : ''}
-    <div class="nextbox"><div class="ring" id="ring"><b id="nextsec"></b></div><div class="nexttxt"><b data-p="nt"></b><small data-p="rc"></small></div></div>
+    ${own ? `<details class="mybd"><summary>Deine Runde: ${fmt(own.total)} Punkte</summary>${bdHTML(own)}</details>` : ''}</div>
+    <div><div class="nextbox"><div class="ring" id="ring"><b id="nextsec"></b></div><div class="nexttxt"><b data-p="nt"></b><small data-p="rc"></small></div></div>
     ${canReady ? '<div class="btns"><button class="btn big" id="btn-next" data-a="ready"><span data-p="rdy"></span></button></div>' : ''}
-    ${emoRow()}<div class="btns"><button class="btn quiet" data-a="menu">Match verlassen</button></div>`, {
+    ${reactRow()}<div class="btns"><button class="btn quiet" data-a="menu">Match verlassen</button></div></div></div>`, {
     ann: announcements(l),
+    pick: m.out ? pickHTML(l, `Bei wem möchtest du in Runde ${r + 1} zuschauen?`) : '',
     list: list.map((p, i) => {
       const cls = [p.uid === uid ? 'me' : '', p.out && p.out < r ? 'gone' : '', elim.includes(p.uid) ? 'elim' : '', danger.includes(p.uid) ? 'danger' : ''].join(' ');
       const info = p.out ? `raus nach Runde ${p.out}` : p.left ? 'hat verlassen' : !p.on ? 'offline' : p.rd === r ? '<i class="okc">Bereit ✓</i>' : '';
@@ -404,6 +535,7 @@ function resultsScreen() {
     rc: `${act.filter((p) => p.on && !p.left && p.rd === r).length} von ${act.filter((p) => p.on && !p.left).length} bereit${over ? '' : '. Sind alle bereit, geht es sofort los.'}`,
     rdy: m.rd === r ? 'Bereit ✓ Warte auf die anderen' : over ? 'Weiter' : `Bereit für Runde ${r + 1}`,
   }, { ready: () => mine({ rd: r }), menu: () => menu() });
+  bindPick();
   const b = $('#btn-next');
   if (b) { b.classList.toggle('primary', m.rd !== r); b.disabled = m.rd === r; }
   if (firstShow) { if (elim.includes(uid)) audio.sfx.lose(); else audio.sfx.open(); }

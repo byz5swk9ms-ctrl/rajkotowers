@@ -82,9 +82,7 @@ function paper(dur = 0.1, { vol = 0.15, freq = 700, when = 0, attack = 0.006 } =
 
 // ---------------------------------------------------------------- the sound of a combo
 // Every card of a combo sounds different and the combo clearly climbs, but no note is higher than TOP.
-// Three styles, COMBO_STYLE picks one.
-const COMBO_STYLE = 'lift';
-const PENTA = [0, 2, 4, 7, 9], MAJOR = [0, 2, 4, 5, 7, 9, 11];
+const PENTA = [0, 2, 4, 7, 9];
 const degree = (scale, n) => scale[n % scale.length] + 12 * Math.floor(n / scale.length);
 const D4 = 293.66, up = (f, semi) => f * Math.pow(2, semi / 12);
 
@@ -99,63 +97,30 @@ function keys(f, { vol = 0.2, dur = 1.1, when = 0, glow = 1 } = {}) {
   [o, m].forEach((x) => { x.start(t); x.stop(t + dur + 0.05); });
   partial(f * 1.004, vol * 0.3, t, 0.02, dur, sfxBus);
 }
-// marimba: round wooden bar, short
-function wood(f, { vol = 0.3, dur = 0.55, when = 0 } = {}) {
-  const t = ctx.currentTime + when;
-  partial(f, vol, t, 0.003, dur, sfxBus);
-  partial(f * 2, vol * 0.28, t, 0.003, dur * 0.5, sfxBus);
-  partial(f * 4, vol * 0.12, t, 0.002, dur * 0.18, sfxBus);
+// Endless staircase: each note goes up, every five cards the key rises too. The octave below fades in while the
+// high one fades out, so it keeps climbing without ever getting shrill. Each stage of five adds a voice.
+function comboSound(n) {
+  const stage = Math.floor((n - 1) / 5), semi = degree(PENTA, n - 1) + 2 * stage;
+  const centre = 330 * Math.pow(2, Math.min(n - 1, 14) / 14 * 0.85); // 330 -> 595 Hz
+  const tone = (s, vol, when) => {
+    const pc = ((s % 12) + 12) % 12, oct = [-1, 0, 1].map((o) => up(D4, pc + 12 * o)).filter((f) => f > 170 && f <= TOP);
+    const w = oct.map((f) => Math.exp(-Math.pow(Math.log2(f / centre) / 0.5, 2)));
+    const sum = w.reduce((a, x) => a + x, 0);
+    oct.forEach((f, i) => { if (w[i] / sum > 0.04) keys(f, { vol: vol * w[i] / sum, when, glow: (0.7 + Math.min(stage, 4) * 0.1) * Math.min(1, 420 / f) }); });
+  };
+  if (stage >= 1) tone(semi - 5, 0.12, 0);           // from 6: a quick run-up note
+  const at = stage >= 1 ? 0.055 : 0;
+  tone(semi, 0.27, at);
+  if (stage >= 2) tone(semi + 4, 0.1, at + 0.05);    // from 11: a third on top
+  if (stage >= 3) tone(semi + 7, 0.1, at + 0.1);     // from 16: a whole chord rolls up
+  if (n % 5 === 0) [0, 4, 7, 12].forEach((s, i) => tone(semi + s, 0.13, at + 0.12 + i * 0.06)); // 5, 10, 15 …: little fanfare
 }
-// harp string
-function string(f, { vol = 0.16, dur = 1.3, when = 0 } = {}) {
-  const t = ctx.currentTime + when;
-  [1, 0.42, 0.2, 0.09].forEach((a, i) => partial(f * (i + 1), vol * a, t, 0.004, dur / (1 + i * 0.7), sfxBus));
-}
-
-const COMBOS = {
-  // Endless staircase: each note goes up, every five cards the key rises too. The octave below fades in while the
-  // high one fades out, so it keeps climbing without ever getting shrill. Each stage of five adds a voice.
-  lift(n) {
-    const stage = Math.floor((n - 1) / 5), semi = degree(PENTA, n - 1) + 2 * stage;
-    const centre = 330 * Math.pow(2, Math.min(n - 1, 14) / 14 * 0.85); // 330 -> 595 Hz
-    const tone = (s, vol, when) => {
-      const pc = ((s % 12) + 12) % 12, oct = [-1, 0, 1].map((o) => up(D4, pc + 12 * o)).filter((f) => f > 170 && f <= TOP);
-      const w = oct.map((f) => Math.exp(-Math.pow(Math.log2(f / centre) / 0.5, 2)));
-      const sum = w.reduce((a, x) => a + x, 0);
-      oct.forEach((f, i) => { if (w[i] / sum > 0.04) keys(f, { vol: vol * w[i] / sum, when, glow: (0.7 + Math.min(stage, 4) * 0.1) * Math.min(1, 420 / f) }); });
-    };
-    if (stage >= 1) tone(semi - 5, 0.12, 0);           // from 6: a quick run-up note
-    const at = stage >= 1 ? 0.055 : 0;
-    tone(semi, 0.27, at);
-    if (stage >= 2) tone(semi + 4, 0.1, at + 0.05);    // from 11: a third on top
-    if (stage >= 3) tone(semi + 7, 0.1, at + 0.1);     // from 16: a whole chord rolls up
-    if (n % 5 === 0) [0, 4, 7, 12].forEach((s, i) => tone(semi + s, 0.13, at + 0.12 + i * 0.06)); // 5, 10, 15 …: little fanfare
-  },
-  // Marimba that simply walks up the scale, two octaves in 16 cards. After that it dances around at the top.
-  stairs(n) {
-    const deg = n <= 16 ? n - 1 : 15 - [2, 1, 3, 0, 4, 2, 5, 3, 1, 4, 2, 0][(n - 17) % 12];
-    const f = Math.min(TOP, up(D4 * 0.75, degree(MAJOR, deg)));
-    wood(f);
-    if (n >= 6) wood(up(D4 * 0.75, degree(MAJOR, deg - 2)), { vol: 0.15, when: 0.07 });
-    if (n >= 11) wood(up(D4 * 0.75, degree(MAJOR, deg - 4)), { vol: 0.13, when: 0.14 });
-    if (n % 5 === 0) [-12, -8, -5, 0].forEach((s, i) => wood(up(f, s), { vol: 0.16, when: 0.2 + i * 0.055 }));
-  },
-  // Harp: every card is a chord, the chords wander on and get more strings the longer the combo is.
-  harp(n) {
-    const chord = [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [7, 11, 14], [4, 7, 11], [9, 12, 16], [2, 5, 9], [7, 12, 16]][(n - 1) % 8];
-    const strings = Math.min(7, 1 + Math.ceil(n / 3)), shift = Math.min(5, Math.floor((n - 1) / 8) * 2);
-    for (let i = 0; i < strings; i++) {
-      let f = up(D4 * 0.75, chord[i % 3] + 12 * Math.floor(i / 3) + shift); while (f > TOP) f /= 2;
-      string(f, { vol: 0.2 / Math.sqrt(strings) + (i === strings - 1 ? 0.06 : 0), when: i * 0.032 });
-    }
-  },
-};
 
 const on = () => soundOn && ctx;
 const roll = (notes, o = {}, gap = 0.08) => notes.forEach((s, i) => pluck(s, { ...o, when: (o.when || 0) + i * gap }));
 
 export const sfx = {
-  play(streak = 1) { if (on()) COMBOS[COMBO_STYLE](Math.max(1, streak)); },
+  play(streak = 1) { if (on()) comboSound(Math.max(1, streak)); },
   draw() { if (!on()) return; paper(0.2, { vol: 0.2, freq: 520, attack: 0.03 }); pluck(-8, { vol: 0.07, dur: 0.4, when: 0.03 }); },
   flip() { if (!on()) return; paper(0.06, { vol: 0.1, freq: 700 }); },
   miss() { if (!on()) return; pluck(-5, { vol: 0.15, dur: 0.26 }); pluck(-7, { vol: 0.15, dur: 0.34, when: 0.09 }); },

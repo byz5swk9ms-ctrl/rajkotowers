@@ -6,12 +6,13 @@ import * as fx from './fx.js';
 import { WORLDS, applyWorld } from './themes.js';
 import { LOGO } from './logo.js';
 import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask, starsHTML } from './ui.js';
-import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset } from './profile.js';
+import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset, wasRefilled } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
+import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '4.0.0';
+export const VERSION = '4.1.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -350,6 +351,7 @@ function statsScreen() {
     <div class="srecs">${fact('×' + s.bestStreak, 'Beste Kombo')}${fact(MP.shortNum(s.bestRound), 'Beste Runde')}${fact(pct(s.won, s.played) + '%', 'Gewonnen')}</div>
     <div class="scards"><section class="mpc"><svg><use href="#i-trophy"/></svg><h3>Multiplayer</h3><b>${s.mpWins}</b><p>${s.mpWins === 1 ? 'Sieg' : 'Siege'} in ${s.mpMatches} ${s.mpMatches === 1 ? 'Match' : 'Matches'}</p><div class="bar"><i style="width:${pct(s.mpWins, s.mpMatches)}%"></i></div><small>Rekord ${MP.shortNum(s.mpBest)}</small></section>
       <section class="dac"><svg><use href="#i-cal"/></svg><h3>Daily</h3><b>${s.dailyStreak}</b><p>${s.dailyStreak === 1 ? 'Tag' : 'Tage'} in Folge</p><div class="week">${weekDots()}</div><small>Rekord ${MP.shortNum(s.dailyBest)}</small></section></div>
+    ${medalCard(s.mpWins)}
     <h3 class="sec">Deine Welten</h3><div class="wtiles">${worlds}</div><div class="winfo" id="winfo"></div>
     <div class="btns" style="margin:16px 0 4px"><button class="btn primary" data-a="lb"><svg><use href="#i-trophy"/></svg>Bestenlisten</button></div>
   </div></div>`;
@@ -360,6 +362,12 @@ function statsScreen() {
   };
   $$('.wtile', overlay).forEach((b) => { b.onclick = () => { audio.sfx.click(); info(+b.dataset.w); }; });
   info(cur);
+}
+// the five emeralds for multiplayer wins and how far it is to the next one
+function medalCard(wins) {
+  const t = tierOf(wins), next = TIERS[t + 1], left = next ? next.from - wins : 0;
+  return `<section class="medals"><h3>Meisterorden</h3><div class="mrow">${TIERS.map((x, i) => `<div class="${i > t ? 'off' : ''}${i === t ? ' on' : ''}">${gemSVG(i)}<small>${x.from === 1 ? '1 Sieg' : x.from}</small></div>`).join('')}</div>
+    <p>${next ? `${t < 0 ? '' : `<b>${TIERS[t].name}</b> · `}noch ${winsText(left)} bis ${t < 0 ? 'zum ersten Orden' : `zum ${next.name[0].toLowerCase()}${next.name.slice(1).replace('er ', 'en ')}`}` : `<b>${TIERS[t].name}</b> · der höchste Orden`}</p></section>`;
 }
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const shiftDay = (day, n) => { const [y, m, d] = day.split('-').map(Number); return dayKey(new Date(y, m - 1, d + n)); };
@@ -421,7 +429,7 @@ export async function leaderboards(cat = null, day = null) {
     return;
   }
   const extra = (r) => (st.cat === 'mp' && r.w ? `${r.w} ${r.w === 1 ? 'Sieg' : 'Siege'}` : r.worlds ? `${r.worlds} ${r.worlds === 1 ? 'Welt' : 'Welten'}` : '');
-  list.innerHTML = rows.map((r, i) => `<div class="lbrow${r.uid === net.myUid() ? ' me' : ''}${i < 3 ? ` t${i + 1}` : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${esc(r.n)}${extra(r) ? `<small>${extra(r)}</small>` : ''}</span><b>${fmt(r.s)}</b></div>`).join('');
+  list.innerHTML = rows.map((r, i) => `<div class="lbrow${r.uid === net.myUid() ? ' me' : ''}${i < 3 ? ` t${i + 1}` : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${st.cat === 'mp' ? gemFor(r.w) : ''}${esc(r.n)}${extra(r) ? `<small>${extra(r)}</small>` : ''}</span><b>${fmt(r.s)}</b></div>`).join('');
 }
 
 // ---------------------------------------------------------------- PWA
@@ -462,5 +470,6 @@ if (lobbyParam) {
 } else if (MP.shouldRejoin()) MP.rejoin();
 else titleScreen();
 if (wasReset) { save(); toast('Neue Version 3.0: Alle Fortschritte starten wieder bei null.', 6000); }
+else if (wasRefilled) toast('Geschenk für dich: Alle deine Helfer sind auf 5 aufgefüllt.', 6000);
 
 window.__rt = { B, P: () => P, startLevel, titleScreen, MP, net, MP_state: () => MP.debugState() };

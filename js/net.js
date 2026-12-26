@@ -51,7 +51,7 @@ export async function submitScore(cat, key, name, score, extra = {}) {
   if (!(await init())) return false;
   try {
     await tx(`lb/${cat}${SEASON}/${key}/${uid}`, (cur) => {
-      if (cur && cur.s >= score && cur.n === name) return undefined; // keep the better one
+      if (cur && cur.s >= score && cur.n === name && (cur.w || 0) >= (extra.w || 0)) return undefined; // keep the better one
       return { n: name, s: Math.max(score, cur ? cur.s : 0), t: Date.now(), ...extra };
     });
     return true;
@@ -87,7 +87,7 @@ export async function renameEverywhere(name) {
 // ---------------------------------------------------------------- lobbies
 export const lobbyKey = (name) => name.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
 
-export async function createLobby(title, name) {
+export async function createLobby(title, name, wins = 0) {
   if (!(await init())) return { error: 'offline' };
   const key = lobbyKey(title);
   if (key.length < 3) return { error: 'short' };
@@ -95,7 +95,7 @@ export async function createLobby(title, name) {
   let res;
   try { res = await tx(`lobbies/${key}`, (cur) => {
     if (cur && cur.status !== 'done' && now - (cur.touched || 0) < 3 * 3600e3 && cur.players && Object.values(cur.players).some((p) => p.on)) return undefined;
-    return { title, created: now, touched: now, status: 'lobby', round: 0, players: { [uid]: { n: name, ready: false, joined: now, on: true, total: 0, out: 0 } } };
+    return { title, created: now, touched: now, status: 'lobby', round: 0, players: { [uid]: { n: name, w: wins, ready: false, joined: now, on: true, total: 0, out: 0 } } };
   }); } catch (e) { console.warn(e); return { error: 'offline' }; }
   if (!res.committed) return { error: 'taken' };
   register(key, title, now);
@@ -103,10 +103,10 @@ export async function createLobby(title, name) {
 }
 
 // title: only known from the list of lobbies, then a lobby that was deleted meanwhile is simply opened again
-export async function joinLobby(key, name, title = null) {
+export async function joinLobby(key, name, title = null, wins = 0) {
   if (!(await init())) return { error: 'offline' };
   try {
-    if (!(await get(`lobbies/${key}`))) return title ? createLobby(title, name) : { error: 'missing' };
+    if (!(await get(`lobbies/${key}`))) return title ? createLobby(title, name, wins) : { error: 'missing' };
     let error = null, found = null;
     const now = serverNow();
     await tx(`lobbies/${key}`, (cur) => {
@@ -115,7 +115,7 @@ export async function joinLobby(key, name, title = null) {
       error = r.error; found = l;
       if (error) return undefined;
       const old = l.players && l.players[uid];
-      l.players = { ...l.players, [uid]: old ? { ...old, on: true, left: null, offAt: null, n: name } : { n: name, ready: false, joined: now, on: true, total: 0, out: 0 } };
+      l.players = { ...l.players, [uid]: old ? { ...old, on: true, left: null, offAt: null, n: name, w: wins } : { n: name, w: wins, ready: false, joined: now, on: true, total: 0, out: 0 } };
       l.touched = l.status === 'lobby' ? now : l.touched || now;
       return l;
     });

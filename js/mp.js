@@ -1,10 +1,11 @@
 // RajkoTowers – multiplayer: private lobbies, 10 synced rounds, eliminations, emoji, winner.
 // The rules of a match live in match.js, this file is network + screens.
-import { MP_POOL } from './levels.js';
+import { MP_POOL } from './mppool.js';
+import { TIERS, tierOf, gemFor, winsText } from './gems.js';
 import { rules, Game, parseLog } from './engine.js';
 import * as audio from './audio.js';
 import * as fx from './fx.js';
-import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask } from './ui.js';
+import { $, $$, fmt, fmtTime, esc, dialog, bind, toast, closeOverlay, ask } from './ui.js';
 import { P, save, today, localMp } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
@@ -24,7 +25,7 @@ const SETTLE_DELAY = 1200;   // lets the last player see the end of the round
 const TAP_GUARD = 700;       // a tap meant for the screen before must not press "ready"
 const BACKUP_DELAY = 1800;   // if the host's phone sleeps, the next player moves the match on
 let H = null;                // hooks from main.js
-const fresh = () => ({ key: null, l: null, unsub: [], playing: '', screen: '', view: '', menu: false, stateKey: '', due: '', dueAt: 0, driving: 0, offAt: {}, emoSeen: null, lastEmo: 0, lastRes: null, downAt: 0, watch: null, table: null, shownAt: 0, draft: '', toLobby: false });
+const fresh = () => ({ key: null, l: null, unsub: [], playing: '', screen: '', view: '', menu: false, stateKey: '', due: '', dueAt: 0, driving: 0, offAt: {}, emoSeen: null, lastEmo: 0, lastRes: null, downAt: 0, watch: null, table: null, shownAt: 0, draft: '', toLobby: false, opened: '' });
 let S = fresh();
 
 export function setup(hooks) { H = hooks; }
@@ -39,6 +40,8 @@ const path = () => `lobbies/${S.key}`;
 const mine = (v) => net.update(`${path()}/players/${uidMe()}`, v).catch((e) => console.warn(e));
 const byAge = () => players().filter((p) => p.on && !p.left).sort((a, b) => a.joined - b.joined);
 const hostUid = () => (byAge()[0] || {}).uid;
+// name with the emerald for the wins so far
+const nameHTML = (p) => `${gemFor(p.uid === uidMe() ? P.stats.mpWins : p.w)}<span>${esc(p.n)}</span>`;
 const isSole = () => !!S.l && M.soleUid(S.l) === uidMe();
 const names = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} und ${a[a.length - 1]}`);
 const stateKey = (l) => `${l.match || 0}|${l.status}|${l.round}`;
@@ -104,7 +107,7 @@ export async function home() {
       const t = await ask('Lobby erstellen', 'Gib deiner Lobby einen Namen. Deine Freunde treten mit diesem Namen oder per QR-Code bei.', { placeholder: 'z.B. Familie Rajko', max: 24, ok: 'Erstellen' });
       if (!t) return home();
       busy('Lobby wird erstellt …');
-      const r = await net.createLobby(t, P.name);
+      const r = await net.createLobby(t, P.name, P.stats.mpWins);
       if (r.error) { toast(errText(r.error), 4000); return home(); }
       enter(r.key);
     },
@@ -137,7 +140,7 @@ export async function joinByKey(key, title = null) {
   const name = await H.ensureName('Unter diesem Namen sehen dich die anderen Spieler.');
   if (!name) return H.titleScreen();
   busy('Verbinde mit der Lobby …');
-  const r = await net.joinLobby(key, P.name, title);
+  const r = await net.joinLobby(key, P.name, title, P.stats.mpWins);
   if (r.error) {
     if (r.error === 'missing' || r.error === 'running') { P.mpLobby = null; save(); }
     toast(errText(r.error), 4000);
@@ -251,7 +254,7 @@ function onLobby(l) {
   }
   const prev = S.l;
   S.l = l;
-  if (!me().on) mine({ on: true });
+  if (!me().on || (me().w || 0) !== P.stats.mpWins) mine({ on: true, w: P.stats.mpWins });
   if (prev && prev.status === 'lobby' && Object.keys(l.players).length > Object.keys(prev.players || {}).length) audio.sfx.pop();
   players().forEach((p) => { if (p.on) delete S.offAt[p.uid]; else S.offAt[p.uid] = S.offAt[p.uid] || Date.now(); });
   readEmojis();
@@ -280,8 +283,8 @@ function render() {
   // the winner's screen stays until this player goes on himself, also if others are back in the lobby already
   if (l.status === 'lobby' && S.screen === 'final' && !S.toLobby) return finalButtons();
   if (l.status === 'lobby') lobbyScreen();
-  else if (l.status === 'round') { if (!watchScreen()) waitScreen(); }
-  else if (l.status === 'results') resultsScreen();
+  else if (l.status === 'round') { if (!watchScreen()) standScreen(); }
+  else if (l.status === 'results') standScreen();
   else if (l.status === 'done') finalScreen();
 }
 
@@ -303,7 +306,7 @@ function lobbyScreen() {
       <div class="btns"><button class="btn big" id="btn-ready" data-a="ready"><span data-p="rdy"></span></button>
       <button class="btn quiet" data-a="leave">Lobby verlassen</button></div>
       <p class="hint">Das Match startet automatisch, sobald alle bereit sind.</p></div></div></div>`, {
-    list: list.map((p) => `<div class="prow${p.uid === uidMe() ? ' me' : ''}${p.on ? '' : ' off'}"><span class="pn">${p.uid === hostId ? '👑 ' : ''}${esc(p.n)}${p.on ? '' : ' <small>(offline)</small>'}</span><span class="pr ${p.ready ? 'ok' : ''}">${p.ready ? 'Bereit ✓' : 'wartet …'}</span></div>`).join(''),
+    list: list.map((p) => `<div class="prow${p.uid === uidMe() ? ' me' : ''}${p.on ? '' : ' off'}"><span class="pn">${p.uid === hostId ? '👑 ' : ''}${nameHTML(p)}${p.on ? '' : ' <small>(offline)</small>'}</span><span class="pr ${p.ready ? 'ok' : ''}">${p.ready ? 'Bereit ✓' : 'wartet …'}</span></div>`).join(''),
     plan: `${N} Spieler · ${ready}/${N} bereit<br><small>${N >= 2 ? planText(N) : 'Mindestens 2 Spieler nötig.'}</small>`,
     rdy: m.ready ? 'Doch nicht bereit' : 'Ich bin bereit',
   }, {
@@ -336,12 +339,19 @@ async function drive() {
   if (Date.now() - S.dueAt < (step === 'settle' ? SETTLE_DELAY : 0) + rank * BACKUP_DELAY) return;
   if (Date.now() - S.driving < 6000) return;
   S.driving = Date.now();
-  const st = S, seeds = MP_POOL.map((b) => b[Math.floor(Math.random() * b.length)]);
+  const st = S, seeds = pickDeals();
   try {
     await net.tx(path(), (cur) => (cur ? M.advance(cur, step, net.serverNow(), { round: l.round, seeds }) : cur));
   } catch (e) { console.warn('step', step, e); }
   st.driving = 0;
 }
+
+// a random deal for every round, none that was already played on this device
+function pickDeals() {
+  const known = new Set(P.mpDeals);
+  return MP_POOL.map((b) => { const free = b.filter((s) => !known.has(s)), a = free.length ? free : b; return a[Math.floor(Math.random() * a.length)]; });
+}
+const DEALS_KEPT = 1500;
 
 // ---------------------------------------------------------------- playing a round
 function mpControls() {
@@ -409,6 +419,7 @@ function startMpRound() {
   closeTable(); closeOverlay(); closeEmoPop();
   if (!me().out) S.watch = null;
   H.applyTheme(r - 1);
+  if (!P.mpDeals.includes(l.seeds[r - 1])) P.mpDeals = [...P.mpDeals, l.seeds[r - 1]].slice(-DEALS_KEPT);
   const saved = P.mpGame && P.mpGame.key === S.key && P.mpGame.match === l.match && P.mpGame.round === r ? P.mpGame.game : null;
   // m = move log for spectators. Sent at most every 700 ms, the last move is never left out.
   const live = (g, s, more) => ({ r, s, c: g.cleared, ...(typeof g.log === 'string' ? { m: g.log } : {}), ...more });
@@ -469,8 +480,8 @@ setInterval(() => {
   if (!S.key || !S.l) return;
   if (S.screen === 'game') updateRank();
   else if (S.screen === 'watch') { if (!S.menu) render(); }
-  else if (!S.menu && S.screen === 'wait' && S.l.status === 'round') waitScreen();
-  else if (S.screen === 'results') tickResults();
+  else if (!S.menu && S.screen === 'wait' && S.l.status === 'round') standScreen();
+  else if (S.screen === 'results') tickNext();
 }, 500);
 
 // ---------------------------------------------------------------- spectating: the table of another player
@@ -576,85 +587,142 @@ function stripHTML(l) {
     return `<i class="${r < l.round || (r === l.round && l.status === 'results') ? 'done' : r === l.round ? 'now' : ''}${gone[r] ? ' out' : plan[r] ? ' plan' : ''}">${r}${n ? `<em>−${n}</em>` : ''}</i>`;
   }).join('');
 }
-// my own points: this round in front, the total beside it
-const ownHTML = (l, round, place) => `<div class="own"><div class="big"><small>Runde ${l.round}</small><b>+${fmt(round)}</b></div><div><small>Gesamt${place ? ` · Platz ${place}` : ''}</small><b>${fmt(sumRs(me(), l.round - 1) + round)}</b></div></div>`;
 const backCorner = '<button class="corner" data-a="menu" aria-label="Match-Menü"><svg><use href="#i-exit"/></svg></button>';
 
-// ---------------------------------------------------------------- waiting during a round
-function waitScreen() {
-  const l = S.l, r = l.round, m = me(), uid = uidMe();
-  if (S.hold > Date.now()) return; // the end of my own round is still on screen
-  S.screen = 'wait';
+// ---------------------------------------------------------------- the standings
+// One screen from the end of my own round until the next one starts. It stays the same element all the time and only
+// its contents change: whoever is typing keeps text, cursor and keyboard while the others finish.
+function standScreen() {
+  const l = S.l, r = l.round, m = me(), uid = uidMe(), live = l.status === 'round', over = !live && M.isOver(l), sole = isSole();
+  if (live && S.hold > Date.now()) return; // the end of my own round is still on screen
+  S.screen = live ? 'wait' : 'results';
   closeEmoPop();
-  const list = M.ranked(l).filter((p) => !p.out || p.left).map((p) => {
-    const done = rsOf(p, r) !== undefined;
-    const s = p.out && p.out < r ? 0 : done ? rsOf(p, r) : (p.live && p.live.r === r ? p.live.s : 0);
-    return { ...p, s, done, cur: sumRs(p, r - 1) + s };
-  }).sort((a, b) => (a.left ? 1 : 0) - (b.left ? 1 : 0) || b.cur - a.cur);
-  const left = Math.max(0, Math.ceil((l.start + rules(r).time * 1000 - net.serverNow()) / 1000));
-  view(`wait-${roundKey()}`, `${backCorner}<div class="mpcols"><div><h2 class="rh">Runde ${r} läuft</h2><div data-p="own"></div>
-    <div data-p="pick"></div><p class="sub" data-p="left"></p><div class="standings" data-p="list"></div></div><div>${reactRow()}</div></div>`, {
-    pick: m.out ? pickHTML(l, 'Bei wem möchtest du zuschauen?') : '',
-    own: m.out ? `<div class="reward neg">Du bist nach Runde ${m.out} ausgeschieden.</div>` : ownHTML(l, rsOf(m, r) || 0, list.findIndex((p) => p.uid === uid) + 1),
-    left: `Die anderen haben noch höchstens ${left} s`,
-    list: list.map((p, i) => rowHTML(p, i, { round: p.out && p.out < r ? null : p.s, total: p.cur, info: p.left ? 'hat verlassen' : !p.on ? 'offline' : p.done ? '<i class="okc">fertig ✓</i>' : 'spielt …', cls: p.left ? 'gone' : '' })).join(''),
-  }, { menu: () => menu() });
-  bindPick();
-}
-function rowHTML(p, i, { round, total, info, cls }) {
-  return `<div class="srow ${cls}${p.uid === uidMe() ? ' me' : ''}"><span class="rk">${i + 1}</span><span class="nm">${esc(p.n)}${info ? `<small>${info}</small>` : ''}</span><span class="pts"><b>${round === null ? '' : `+${fmt(round)}`}</b><small>${fmt(total)}</small></span></div>`;
-}
-
-// ---------------------------------------------------------------- standings after each round
-function resultsScreen() {
-  const l = S.l, r = l.round, uid = uidMe(), m = me(), over = M.isOver(l), sole = isSole(), id = `results-${roundKey()}${sole ? '-sole' : ''}`;
-  const firstShow = S.screen !== 'results' || !S.view.startsWith(`results-${roundKey()}`);
-  S.screen = 'results';
-  closeEmoPop();
-  const elim = l.elim || [], list = M.ranked(l), act = list.filter((p) => !p.out);
-  const nextE = over ? 0 : M.elimNow(l.n0, r + 1, act.length), danger = nextE ? act.slice(-nextE).map((p) => p.uid) : [];
+  const list = standings(l), act = list.filter((p) => !p.out && !p.left);
+  const cut = live ? r : r + 1, outNext = over ? 0 : M.elimNow(l.n0, cut, act.length);
+  const danger = outNext ? act.slice(-outNext).map((p) => p.uid) : [];
+  const open = live ? act.filter((p) => !p.done) : [], canReady = !live && m.inMatch && !m.out && !(sole && !over);
   const own = S.lastRes && S.lastRes.k === roundKey() ? S.lastRes.res : null;
-  const state = (p) => (p.left ? ['gone', 'hat verlassen'] : elim.includes(p.uid) ? ['elim', 'ausgeschieden'] : p.out ? ['gone', `raus nach Runde ${p.out}`]
-    : danger.includes(p.uid) ? ['danger', 'in Gefahr'] : ['', !p.on ? 'offline' : '']);
-  const round = (p) => (p.out && p.out < r ? null : rsOf(p, r) || 0);
-  const okc = (p) => (!p.out && !p.left && p.rd === r ? '<i class="okc">✓</i>' : '');
-  const steps = Math.min(3, l.n0 || list.length), top = list.slice(0, steps);
-  const step1 = (p, i) => { const [c, t] = state(p); return `<div class="pod p${i + 1} ${c}${p.uid === uid ? ' me' : ''}"><span class="pn">${esc(p.n)} ${okc(p)}</span><span class="pr1">${round(p) === null ? '' : `+${fmt(round(p))}`}</span><div class="block"><b>${i + 1}</b><span>${fmt(p.total || 0)}</span>${t ? `<em>${t}</em>` : ''}</div></div>`; };
-  view(id, `${backCorner}<div class="mpcols"><div><h2 class="rh">${r >= ROUNDS ? 'Endstand' : `Stand nach Runde ${r}`}</h2><div class="strip" data-p="strip"></div>
-    <div class="podium n${steps}" data-p="pod"></div><div data-p="ann"></div><div data-p="own"></div>
-    <div class="standings" data-p="list"></div></div>
-    <div><div data-p="pick"></div>${reactRow()}${own ? `<details class="mybd"><summary>So kamen deine Punkte zusammen</summary>${bdHTML(own)}</details>` : ''}</div></div>
-    <div class="nextbar"><div class="ring" id="ring"><b id="nextsec"></b></div>${sole && !over ? `<div class="two"><button class="btn primary" id="btn-next" data-a="ready"><span data-p="rdy"></span></button><button class="btn" data-a="fin">Match beenden</button></div>`
-      : m.inMatch && !m.out ? '<button class="btn big" id="btn-next" data-a="ready"><span data-p="rdy"></span><small data-p="rc"></small></button>' : '<div class="nexttxt"><b data-p="nt"></b><small data-p="rc"></small></div>'}</div>`, {
-    strip: stripHTML(l),
-    pod: (steps === 3 ? [1, 0, 2] : [1, 0]).filter((i) => top[i]).map((i) => step1(top[i], i)).join(''),
-    own: m.inMatch && (!m.out || m.out === r) ? ownHTML(l, rsOf(m, r) || 0, list.findIndex((p) => p.uid === uid) + 1) : '',
-    ann: announcements(l, danger),
-    pick: m.out && !over ? pickHTML(l, `Bei wem möchtest du in Runde ${r + 1} zuschauen?`) : '',
-    list: list.slice(steps).map((p, i) => { const [cls, t] = state(p); return rowHTML(p, i + steps, { round: round(p), total: p.total || 0, cls, info: [t, okc(p)].filter(Boolean).join(' ') }); }).join(''),
-    nt: over ? 'Gleich kommt die Siegerehrung' : M.needsAsk(l) ? `${esc(act.filter((p) => !p.left).map((p) => p.n)[0])} entscheidet, ob es weitergeht` : `Runde ${r + 1} startet gleich`,
-    rc: sole || M.soleUid(l) ? '' : `${act.filter((p) => p.on && !p.left && p.rd === r).length} von ${act.filter((p) => !p.left).length} bereit`,
-    rdy: sole && !over ? `Runde ${r + 1} spielen` : m.rd === r ? 'Bereit ✓' : over ? 'Weiter' : `Bereit für Runde ${r + 1}`,
-  }, {
-    ready: () => { if (Date.now() - S.shownAt > TAP_GUARD) mine({ rd: r }); },
+  const [annCls, ann] = headline(l, live, over, outNext, list);
+  view(`stand-${l.match}`, `${backCorner}<div class="mpcols"><div><h2 class="rh"><span data-p="title"></span><em class="phase" id="phase" data-p="phase"></em></h2>
+    <div class="strip" data-p="strip"></div><div class="ann" id="ann" data-p="ann"></div><div class="board" id="ranks"></div></div>
+    <div><div data-p="pick"></div>${reactRow()}<div data-p="bd"></div></div></div>
+    <div class="nextbar"><div class="ring" id="ring"><b id="nextsec"></b></div><div class="nexttxt" id="nexttxt"><b data-p="nt"></b><small data-p="ns"></small></div>
+      <button class="btn big" id="btn-next" data-a="ready"><span data-p="rdy"></span><small data-p="rc"></small></button>
+      <button class="btn" id="btn-stop" data-a="fin">Match beenden</button></div>`, {}, {
+    ready: () => { if (S.l.status === 'results' && Date.now() - S.shownAt > TAP_GUARD) mine({ rd: S.l.round }); },
     fin: () => { if (Date.now() - S.shownAt > TAP_GUARD) finishMatch(); },
     menu: () => menu(),
   });
+  keepInput(() => {
+    view(`stand-${l.match}`, '', {
+      title: `Runde ${r}<small> von ${ROUNDS}</small>`,
+      phase: live ? 'läuft noch' : over ? 'Endstand' : 'beendet',
+      strip: stripHTML(l),
+      ann,
+      pick: m.out && !over ? pickHTML(l, live ? 'Bei wem möchtest du zuschauen?' : `Bei wem möchtest du in Runde ${r + 1} zuschauen?`) : '',
+      bd: own ? `<details class="mybd"><summary>So kamen deine Punkte zusammen</summary>${bdHTML(own)}</details>` : '',
+      nt: live ? (open.length ? `${open.length < 3 ? esc(names(open.map((p) => p.n))) : `${open.length} Spieler`} ${open.length > 1 ? 'spielen' : 'spielt'} noch` : 'Alle sind fertig')
+        : over ? 'Gleich kommt die Siegerehrung' : M.needsAsk(l) && act[0] ? `${esc(act[0].n)} entscheidet, ob es weitergeht` : `Runde ${r + 1} startet gleich`,
+      ns: live ? 'Der Stand aktualisiert sich live' : readyText(l, act),
+      rc: readyText(l, act),
+      rdy: sole && !over ? `Runde ${r + 1} spielen` : m.rd === r ? 'Bereit ✓' : over ? 'Weiter' : `Bereit für Runde ${r + 1}`,
+    });
+    $('#phase').classList.toggle('live', live);
+    $('#ann').className = `ann ${annCls}`;
+    const next = $('#btn-next'), pressed = m.rd === r, playOn = !live && sole && !over;
+    next.classList.toggle('hidden', !(canReady || playOn));
+    next.classList.toggle('primary', !pressed); next.disabled = pressed;
+    $('#btn-stop').classList.toggle('hidden', !playOn);
+    $('#nexttxt').classList.toggle('hidden', canReady || playOn);
+    syncRanks($('#ranks'), list, { live, danger, cut, r });
+  });
   bindPick();
-  const b = $('#btn-next');
-  if (b) { b.classList.toggle('primary', m.rd !== r); b.disabled = m.rd === r; }
-  if (firstShow) { if (elim.includes(uid)) audio.sfx.lose(); else audio.sfx.open(); }
-  tickResults();
+  tickNext();
+  if (!live && S.opened !== roundKey()) { S.opened = roundKey(); if ((l.elim || []).includes(uid)) audio.sfx.lose(); else audio.sfx.open(); }
 }
-// one clear line: who is out, who is in danger, or when it gets serious
-function announcements(l, danger) {
-  const r = l.round, elim = (l.elim || []).filter((u) => l.players[u] && !l.players[u].left), act = M.stillIn(l), nm = (a) => esc(names(a.map((u) => (u === uidMe() ? 'du' : l.players[u].n))));
-  let h = elim.length ? `<div class="announce out"><b>${elim.length === 1 && elim[0] === uidMe() ? 'Du bist' : `${nm(elim)} ${elim.includes(uidMe()) ? 'seid' : elim.length > 1 ? 'sind' : 'ist'}`} ausgeschieden</b></div>` : '';
-  if (M.isOver(l)) return h;
-  if (danger.length) return `${h}<div class="announce warn"><svg><use href="#i-warn"/></svg><span><b>Nach Runde ${r + 1} ${danger.length > 1 ? `scheiden die letzten ${danger.length} aus` : 'scheidet der Letzte aus'}</b><small>Im Moment trifft es ${esc(names(danger.map((u) => (u === uidMe() ? 'dich' : l.players[u].n))))}</small></span></div>`;
-  if (r + 1 === ROUNDS || isSole()) return `${h}<div class="announce win"><b>${isSole() ? 'Du hast gewonnen' : `${esc(act[0] ? act[0].n : '')} hat gewonnen`}</b><small>${isSole() ? `Spiel Runde ${r + 1} für mehr Punkte oder beende das Match gleich. Der Sieg zählt in jedem Fall.` : 'und darf die letzte Runde allein spielen.'}</small></div>`;
+const readyText = (l, act) => (l.status !== 'results' || M.soleUid(l) ? '' : `${act.filter((p) => p.on && p.rd === l.round).length} von ${act.length} bereit`);
+
+// everybody with the points up to this moment: s = this round, cur = altogether, was = place before this round
+function standings(l) {
+  const r = l.round, live = l.status === 'round';
+  const list = M.ranked(l).map((p) => {
+    const gone = p.out && p.out < r, done = rsOf(p, r) !== undefined;
+    const s = gone ? null : done ? rsOf(p, r) : (p.live && p.live.r === r ? p.live.s : 0);
+    return { ...p, s, done, cur: sumRs(p, r - 1) + (s || 0), cards: p.live && p.live.r === r ? p.live.c || 0 : 0 };
+  });
+  const before = list.filter((p) => !p.out || p.out >= r).sort((a, b) => sumRs(b, r - 1) - sumRs(a, r - 1));
+  before.forEach((p, i) => { p.was = r > 1 ? i + 1 : 0; });
+  return live ? list.sort((a, b) => (b.out || 99) - (a.out || 99) || (a.left ? 1 : 0) - (b.left ? 1 : 0) || b.cur - a.cur) : list;
+}
+
+// one line that is always there, so that nothing below it moves
+function headline(l, live, over, outNext, list) {
+  const r = l.round, elim = live ? [] : (l.elim || []).filter((u) => l.players[u] && !l.players[u].left), sole = M.soleUid(l);
+  const nm = esc(names(elim.sort((a, b) => (b === uidMe() ? 1 : 0) - (a === uidMe() ? 1 : 0)).map((u) => (u === uidMe() ? 'Du' : l.players[u].n))));
+  if (elim.includes(uidMe())) return ['out', elim.length > 1 ? `${nm} seid ausgeschieden` : 'Du bist ausgeschieden'];
+  if (over) return ['', 'Das war die letzte Runde'];
+  if (sole) return ['win', sole === uidMe() ? 'Du hast gewonnen' : `${esc(l.players[sole].n)} hat gewonnen`];
+  if (elim.length) return ['out', `${nm} ${elim.length > 1 ? 'sind' : 'ist'} ausgeschieden`];
+  const who = outNext > 1 ? `scheiden die letzten ${outNext} aus` : 'scheidet der Letzte aus';
+  if (outNext) return ['warn', live ? `Nach dieser Runde ${who}` : `Nach Runde ${r + 1} ${who}`];
   const next = Object.keys(M.elimPlan(l))[0];
-  return next ? `${h}<div class="announce">Ausgeschieden wird erst nach Runde ${next}.</div>` : h;
+  return ['', next ? `Ausgeschieden wird erst nach Runde ${next}` : `${list.length} Spieler`];
+}
+
+// If something above the text field gets higher or lower while somebody is typing, the field stays where it is.
+function keepInput(change) {
+  const inp = document.activeElement, box = inp && inp.closest && inp.closest('.sayform') && inp.closest('.dlg');
+  const y = box ? inp.getBoundingClientRect().top : 0;
+  change();
+  if (box) box.scrollTop += inp.getBoundingClientRect().top - y;
+}
+
+// The ranking. Every player keeps the same row element: it slides to its new place and the points count up.
+function syncRanks(box, list, { live, danger, cut, r }) {
+  const old = new Map([...box.children].map((el) => [el.dataset.k, el])), tops = new Map([...old].map(([k, el]) => [k, el.offsetTop]));
+  const l = S.l, elim = l.elim || [], keep = new Set();
+  let at = 0;
+  const put = (k, make) => {
+    let el = old.get(k);
+    if (!el) { el = document.createElement('div'); el.dataset.k = k; make(el); }
+    if (box.children[at] !== el) box.insertBefore(el, box.children[at] || null);
+    at++; keep.add(k);
+    return el;
+  };
+  const text = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };
+  box.classList.toggle('many', list.length > 5);
+  list.forEach((p, i) => {
+    if (p.uid === danger[0]) text(put('line', () => {}), `<span>nach Runde ${cut} raus</span>`);
+    const el = put(p.uid, (x) => { x.innerHTML = '<span class="lrk"><b></b><em></em></span><span class="lnm"><b></b><small></small></span><span class="lpt"><b></b><small></small></span><i class="lbar"></i>'; });
+    const [rk, mv, nm, inf, pts, rd] = $$('.lrk b, .lrk em, .lnm b, .lnm small, .lpt b, .lpt small', el), up = p.was && !p.out && !p.left ? p.was - (i + 1) : 0;
+    const playing = live && !p.out && !p.left && !p.done;
+    el.className = `lrow r${i + 1}${p.uid === uidMe() ? ' me' : ''}${p.left ? ' gone' : elim.includes(p.uid) ? ' elim' : p.out ? ' gone' : danger.includes(p.uid) ? ' danger' : ''}${playing ? ' playing' : ''}`;
+    text(rk, String(i + 1)); text(mv, up ? `${up > 0 ? '▲' : '▼'}${Math.abs(up)}` : ''); mv.className = up > 0 ? 'up' : 'down';
+    text(nm, nameHTML(p));
+    text(inf, p.left ? 'hat verlassen' : elim.includes(p.uid) ? 'ausgeschieden' : p.out ? `raus nach Runde ${p.out}` : !p.on ? 'offline'
+      : playing ? `spielt, noch ${28 - p.cards} Karten` : live ? '<i class="okc">fertig ✓</i>' : p.rd === r ? '<i class="okc">bereit ✓</i>' : danger.includes(p.uid) ? 'in Gefahr' : '');
+    countTo(pts, p.cur);
+    text(rd, p.s === null ? '' : `Runde ${r}: +${fmt(p.s)}`);
+    el.lastElementChild.style.width = playing ? `${Math.round((p.cards / 28) * 100)}%` : '0';
+  });
+  old.forEach((el, k) => { if (!keep.has(k)) el.remove(); });
+  if (!P.settings.fast) [...box.children].forEach((el) => {
+    const d = tops.has(el.dataset.k) ? tops.get(el.dataset.k) - el.offsetTop : 0;
+    if (d) el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+}
+function countTo(el, v) {
+  if (el._to === v) return;
+  const from = el._to === undefined ? v : el._now, t0 = performance.now(), run = el._run = (el._run || 0) + 1;
+  el._to = v; el.dataset.v = v;
+  const tick = (t) => {
+    if (el._run !== run) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / 600));
+    el._now = from + (v - from) * (1 - (1 - k) ** 3);
+    el.textContent = fmt(el._now);
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  if (from === v) { el._now = v; el.textContent = fmt(v); } else tick(t0);
 }
 function bdHTML(res) {
   const s = S.lastRes;
@@ -662,10 +730,13 @@ function bdHTML(res) {
     ${res.won ? `<div><span>Runde geschafft</span><b>+${fmt(res.clearBonus)}</b></div><div><span>Restkarten (${res.stockLeft})</span><b>+${fmt(res.stockBonus)}</b></div><div><span>Restzeit (${res.timeLeft} s)</span><b>+${fmt(res.timeBonus)}</b></div>` : ''}
     ${s.penalties ? `<div class="neg"><span>Fehlklicks (${s.misses})</span><b>−${fmt(s.penalties)}</b></div>` : ''}<div><span>Beste Kombo</span><b>×${s.bestStreak}</b></div></div>`;
 }
-function tickResults() {
-  const el = $('#nextsec'); if (!el || !S.l || S.l.status !== 'results') return;
-  const total = M.isOver(S.l) ? M.FINAL_MS : M.RESULTS_MS, ms = Math.max(0, S.l.next - net.serverNow());
-  el.textContent = Math.min(10, Math.ceil(ms / 1000));
+// the ring: seconds until the next round, or what the others have left at most
+function tickNext() {
+  const el = $('#nextsec'), l = S.l; if (!el || !l) return;
+  const wait = l.status === 'round', total = wait ? rules(l.round).time * 1000 : M.isOver(l) ? M.FINAL_MS : M.RESULTS_MS;
+  const ms = Math.max(0, (wait ? l.start + total : l.next) - net.serverNow()), sec = Math.ceil(ms / 1000);
+  el.textContent = wait ? fmtTime(Math.min(sec, total / 1000)) : Math.min(10, sec);
+  $('#ring').classList.toggle('long', wait);
   $('#ring').style.setProperty('--p', Math.min(1, ms / total).toFixed(3));
 }
 
@@ -682,13 +753,13 @@ function finalScreen() {
   const place = list.findIndex((p) => p.uid === uid) + 1;
   const own = list.find((p) => p.uid === uid);
   if (own) recordMatch(l.match, own.total || 0, place, list.length);
-  const rows = list.map((p, i) => `<div class="srow${p.uid === uid ? ' me' : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${esc(p.n)}${p.out ? ` <small>${p.left ? 'hat verlassen' : `raus nach Runde ${p.out}`}</small>` : ''}</span><b>${fmt(p.total || 0)}</b></div>`).join('');
+  const rows = list.map((p, i) => `<div class="srow${p.uid === uid ? ' me' : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm"><span data-gem="${esc(p.uid)}">${nameHTML(p)}</span>${p.out ? ` <small>${p.left ? 'hat verlassen' : `raus nach Runde ${p.out}`}</small>` : ''}</span><b>${fmt(p.total || 0)}</b></div>`).join('');
   overlay().className = 'solid';
   overlay().innerHTML = `<div class="winner">
     <div class="wleft"><div class="wtower">${towerSVG()}</div>
     <div class="wname"><small>Sieger</small>${esc(win ? win.n : '')}<span>${fmt(win ? win.total || 0 : 0)} Punkte</span></div></div>
     <div class="dlg wide fin"><h2>${place === 1 ? 'Du hast gewonnen!' : place ? `Du bist ${place}. geworden` : 'Das Match ist vorbei'}</h2>
-    <div class="standings">${rows}</div>
+    ${place === 1 ? medalHTML() : ''}<div class="standings">${rows}</div>
     <div class="btns"><button class="btn primary" id="btn-again" data-a="again">Zurück in die Lobby</button><p class="hint" id="again-hint"></p>
     <button class="btn" data-a="leave">Zurück zum Hauptmenü</button></div></div></div>`;
   bind({
@@ -698,6 +769,12 @@ function finalScreen() {
   finalButtons();
   audio.sfx.fanfare();
   if (P.settings.fx) { fx.fireworks(10); setTimeout(() => fx.fireworks(8), 2500); }
+}
+// the winner's medal
+function medalHTML() {
+  const w = P.stats.mpWins, t = tierOf(w); if (t < 0) return '';
+  const next = TIERS[t + 1], isNew = w === TIERS[t].from;
+  return `<div class="award">${gemFor(w)}<div><small>${isNew ? 'Neuer Meisterorden' : 'Dein Meisterorden'}</small><b>${TIERS[t].name}</b><span>${winsText(w)}${next ? `, noch ${next.from - w} bis zum nächsten` : ', mehr geht nicht'}</span></div></div>`;
 }
 // once per match, also when the result is only seen later in the lobby
 function recordMatch(match, total, place, n) {
@@ -709,9 +786,11 @@ function recordMatch(match, total, place, n) {
   st.mpBest = Math.max(st.mpBest, total);
   localMp({ n: P.name, s: total, place, players: n, d: today() });
   save();
+  if (place === 1 && me()) mine({ w: st.mpWins });
   net.submitScore('mp', 'best', P.name, total, { w: st.mpWins });
 }
 function finalButtons() {
+  players().forEach((p) => { const g = $(`[data-gem="${p.uid}"]`), h = nameHTML(p); if (g && g._html !== h) { g.innerHTML = h; g._html = h; } }); // the winner's new emerald
   const n = S.l.status === 'lobby' ? players().filter((p) => p.on && p.uid !== uidMe()).map((p) => p.n) : [];
   const el = $('#again-hint'); if (el) el.textContent = n.length ? `${names(n.slice(0, 3))}${n.length > 3 ? ' …' : ''} ${n.length > 1 ? 'sind' : 'ist'} schon in der Lobby.` : 'Dort könnt ihr gleich die nächste Runde starten.';
 }

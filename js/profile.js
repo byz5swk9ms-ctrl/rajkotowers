@@ -16,10 +16,14 @@ const DEFAULTS = () => ({
   daily: {},                 // 'YYYY-MM-DD' -> best score
   local: { worlds: {}, daily: {}, mp: [] }, // device leaderboards
   synced: {},                // world -> total and name that the leaderboard already has
+  refill5: true,             // the helpers were filled up to 5 once with version 4.1, new players start with 3
+  mpDeals: [],               // multiplayer deals already played on this device, they are not picked again
   current: null, seenHowto: false, mpLobby: null, mpSeen: 0,
 });
 
+export let wasRefilled = false;
 export let P = load();
+if (wasRefilled) save(); // at once, so that it happens only one time
 
 function load() {
   const d = DEFAULTS();
@@ -29,6 +33,12 @@ function load() {
       const old = JSON.parse(localStorage.getItem(OLD) || 'null');
       if (old) { d.name = old.name || ''; d.settings = { ...d.settings, ...old.settings }; wasReset = (old.unlocked || 1) > 1; }
       return d;
+    }
+    if (!o.refill5) { // also in a level that is still open, its helpers are taken over when it goes on
+      const fill = (s) => Object.fromEntries(HELPERS.map((k) => [k, Math.max(5, (s && s[k]) || 0)]));
+      o.spells = fill(o.spells);
+      if (o.current && o.current.game) o.current.game.spells = fill(o.current.game.spells);
+      o.refill5 = wasRefilled = true;
     }
     return { ...d, ...o, settings: { ...d.settings, ...o.settings }, stats: { ...d.stats, ...o.stats }, local: { ...d.local, ...o.local } };
   } catch { return d; }

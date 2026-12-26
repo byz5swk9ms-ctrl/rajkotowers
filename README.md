@@ -13,6 +13,8 @@ Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jede
 - `index.html`, `css/`, `js/` – das komplette Spiel, kein Build-Schritt nötig
 - `js/engine.js` – Spiellogik und Löser
 - `js/levels.js` – 200 Level in 20 Welten, alle garantiert lösbar und verschieden (101 bis 200 mit `tools/addlevels.mjs` ergänzt; vorhandene Level nie ändern)
+- `js/mppool.js` – 1.000 Kartenverteilungen für jede der 10 Multiplayer-Runden (`tools/genmp.mjs`)
+- `js/gems.js` – Smaragde für Multiplayer-Siege (ab 1, 10, 25, 50, 100)
 - `js/mp.js`, `js/match.js`, `js/net.js` – Multiplayer: Bildschirme, Match-Regeln, Firebase
 - `sw.js` – Offline-Cache. **Bei jeder Änderung `VERSION` in `sw.js` und `js/main.js` erhöhen**, sonst sehen Handys die alte Version.
 - `tools/make_worlds.py` – zeichnet die Hintergründe und Turmspitzen der 20 Welten

@@ -68,5 +68,25 @@ export function starsHTML(n, total = 3) {
   return [...Array(total)].map((_, i) => `<svg class="${i < n ? 'on' : ''}"><use href="#i-star"/></svg>`).join('');
 }
 
-// iPhones leave the page shifted up after the keyboard closes
-document.addEventListener('focusout', () => setTimeout(() => { if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) window.scrollTo(0, 0); }, 60));
+// iPhones leave the page shifted up after the keyboard closes. As a home screen app they also make the page shorter by
+// the height of the status bar when the keyboard opens for the first time and keep it like that (a dark strip at the
+// bottom). WebKit measures again when the full-size element is taken out of the layout for a moment.
+const typing = () => /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName);
+let healedAt = 0;
+export function healViewport() {
+  const gap = screen.height - innerHeight;
+  if (innerHeight === healedAt) return; // did not help at this height, do not try forever
+  if (!navigator.standalone || innerWidth > innerHeight || gap < 5 || gap > 80 || typing()) return;
+  healedAt = innerHeight;
+  const a = app(), scrolled = $$('.dlg, .scroll, .winner', a).map((el) => [el, el.scrollTop]);
+  a.style.display = 'none'; void document.body.offsetHeight; a.style.display = '';
+  scrolled.forEach(([el, y]) => { el.scrollTop = y; });
+  if (a.getAnimations) a.getAnimations({ subtree: true }).forEach((x) => { try { x.finish(); } catch { /* endless ones go on */ } }); // no entrance a second time
+}
+document.addEventListener('focusout', () => {
+  setTimeout(() => { if (!typing()) window.scrollTo(0, 0); }, 60);
+  healedAt = 0;
+  setTimeout(healViewport, 350);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(healViewport, 300); });
+setTimeout(healViewport, 600);

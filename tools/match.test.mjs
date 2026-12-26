@@ -109,3 +109,14 @@ for (let n = 2; n <= 10; n++) {
   assert.equal(Object.keys(seen).length, 4);
 }
 console.log('ok');
+{ // the wins for the emerald survive the start of a match and the way back to the lobby
+  const l = lobby(2); l.players.u0.w = 12;
+  const s = M.advance(l, 'start', 0, { seeds }); assert.equal(s.players.u0.w, 12); assert.ok(!('w' in s.players.u1), 'nothing undefined for the database');
+  s.status = 'done'; assert.equal(M.toLobby(s, 1).players.u0.w, 12);
+}
+{ // multiplayer deals: enough for every round, none twice
+  const { MP_POOL } = await import('../js/mppool.js'), all = MP_POOL.flat();
+  assert.equal(MP_POOL.length, 10); assert.ok(MP_POOL.every((b) => b.length >= 1000)); assert.equal(new Set(all).size, all.length);
+}
+{ const { tierOf } = await import('../js/gems.js'); assert.deepEqual([0, 1, 9, 10, 24, 25, 49, 50, 99, 100, 500, undefined].map(tierOf), [-1, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, -1]); }
+console.log('ok 4.1');

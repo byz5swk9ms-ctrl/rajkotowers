@@ -68,7 +68,7 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
       } }
     await act[0].evaluate(() => __rt.B.end('stuck'));
     if (SC === 'watch') {
-      if (act.length > 1) { await act[0].waitForSelector('.standings', { timeout: 5000 }); if (await act[0].$('.pickrow')) fail('Zuschauen möglich, obwohl noch im Spiel'); }
+      if (act.length > 1) { await act[0].waitForSelector('.board', { timeout: 5000 }); if (await act[0].$('.pickrow')) fail('Zuschauen möglich, obwohl noch im Spiel'); }
       const viewers = outs;
       const state = (p) => p.evaluate(() => { const g = __rt.B.T.game; return JSON.stringify([g.removed, g.faceUp, g.piles, g.stock, g.score, g.streak]); });
       // a few more moves (also a wrong click) while they are watching
@@ -85,21 +85,30 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
         await v.tap('#btn-emo'); await v.waitForTimeout(700); await v.fill('.sayform .inp', 'Zuschauer <b>grüßt</b>'); await v.tap('.sayform .btn'); await target.waitForSelector('.say b:has-text("Zuschauer <b>grüßt</b>")', { timeout: 4000 }).catch(() => fail('Text kommt nicht an'));
       }
     }
-    if (act.length > 1) { await act[0].waitForSelector('.standings', { timeout: 5000 }); await act[0].tap('.emorow button'); if (r === 1) { await act[0].waitForTimeout(600); await shot(act[0], 'wait'); }
+    if (act.length > 1) { await act[0].waitForSelector('.board', { timeout: 5000 }); await act[0].tap('.emorow button'); if (r === 1) { await act[0].waitForTimeout(600); await shot(act[0], 'wait'); }
       // the waiting screen must not be rebuilt all the time (the "hanging" of the old version)
       const n = await act[0].evaluate(() => new Promise((res) => { let k = 0; const o = new MutationObserver(() => k++); o.observe(document.getElementById('overlay'), { childList: true }); setTimeout(() => { o.disconnect(); res(k); }, 1500); }));
       if (n > 1) fail(`Wartebildschirm ${n}x neu aufgebaut`); }
+    // whoever is typing keeps the text field, the text and the focus (keyboard) while the last player finishes
+    const typed = act.length > 1 && [1, 3, 4].includes(r);
+    if (typed) await act[0].evaluate(() => { const i = document.querySelector('.sayform .inp'); i.focus(); i.dataset.same = '1'; window.__blur = 0; i.addEventListener('blur', () => window.__blur++); }).then(() => act[0].keyboard.type('Halb getip'));
     for (const p of act.slice(1)) await p.evaluate(() => __rt.B.end('stuck'));
     lastEnd = Date.now();
     await Promise.all(alive.map((p) => p.waitForFunction((k) => __rt.MP_state() === `results-${k}`, r, { timeout: 25000 }).catch(async () => fail(`keine Rangliste ${r} bei ${p.nm}: ${await st(p)}`))));
     lastEnd = Date.now();
+    if (typed) {
+      await act[0].keyboard.type('pter Text');
+      const t = await act[0].evaluate(() => { const i = document.querySelector('.sayform .inp'); return [document.activeElement === i, i.dataset.same, window.__blur, i.value].join('|'); });
+      if (t !== 'true|1|0|Halb getippter Text') fail('Tippen unterbrochen: ' + t);
+      await act[0].fill('.sayform .inp', '');
+    }
     if (SC === 'blip') {
       await P[0].waitForTimeout(800); await P[0].tap('#btn-next'); await P[1].evaluate(() => { const n = __rt.net; n.offline(); setTimeout(() => n.reconnect(), 2500); });
       await P[0].waitForFunction(() => __rt.MP_state() === 'game-2', null, { timeout: 20000 }).catch(() => fail('Runde 2 startet nicht'));
       const t = (Date.now() - lastEnd) / 1000; if (t < 9) fail(`Runde beginnt nach ${t} s, obwohl nicht alle bereit sind`);
       console.log('OK blip', t); return b.close();
     }
-    const tot = await Promise.all(alive.map((p) => p.$$eval('.podium .block span, .standings .pts small', (e) => e.map((x) => x.textContent).join(' '))));
+    const tot = await Promise.all(alive.map((p) => p.$$eval('.lrow .lpt b', (e) => e.map((x) => x.dataset.v).join(' '))));
     if (new Set(tot).size !== 1) fail('Ranglisten verschieden: ' + tot.join(' | '));
     await alive[0].tap('.emorow button');
     await alive[alive.length - 1].tap('.sayrow [data-q=king]');
@@ -107,9 +116,9 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     if (SC === 'watch') { await alive[0].waitForSelector('.say'); await alive[0].waitForTimeout(300); for (const p of alive) if (await p.$('.pick')) { await shot(p, 'out' + r); break; } }
     if (SC === 'timer') { if (r === 1) { await alive[0].waitForTimeout(700); await shot(alive[0], 'results'); } if (r === ROUNDS) break; continue; }
     await alive[0].waitForTimeout(800);
-    if (DIR && !shown && await alive[0].$('.pod.danger, .srow.danger')) { shown = true; await alive[0].evaluate(() => { document.querySelector('.dlg').scrollTop = 0; }); await shot(alive[0], 'danger'); await alive[0].setViewportSize({ width: 844, height: 390 }); await alive[0].waitForTimeout(300); await shot(alive[0], 'danger-quer'); await alive[0].setViewportSize({ width: 390, height: 664 }); }
+    if (DIR && !shown && await alive[0].$('.lrow.danger')) { shown = true; await alive[0].evaluate(() => { document.querySelector('.dlg').scrollTop = 0; }); await shot(alive[0], 'danger'); await alive[0].setViewportSize({ width: 844, height: 390 }); await alive[0].waitForTimeout(300); await shot(alive[0], 'danger-quer'); await alive[0].setViewportSize({ width: 390, height: 664 }); }
     if (r === 9 || (r === 2 && SC === 'ready') || (r === 4 && SC === 'leave')) { for (const [k, p] of alive.entries()) if (k < 3) await shot(p, `results${r}-${k}`); }
-    for (const p of alive) { const btn = await p.$('#btn-next:not([disabled])'); if (btn) await btn.tap().catch(() => {}); if (p === alive[0] && [1, 5].includes(r)) { await p.waitForTimeout(150); await shot(p, 'ready' + r); } }
+    for (const p of alive) { const btn = await p.$('#btn-next:not([disabled]):not(.hidden)'); if (btn) await btn.tap().catch(() => {}); if (p === alive[0] && [1, 5].includes(r)) { await p.waitForTimeout(150); await shot(p, 'ready' + r); } }
   }
   if (SC !== 'timer') {
     await Promise.all(alive.map((p) => p.waitForSelector('.winner', { timeout: 20000 }).catch(() => fail('keine Siegerehrung bei ' + p.nm))));

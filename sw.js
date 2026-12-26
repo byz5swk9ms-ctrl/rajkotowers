@@ -1,5 +1,5 @@
 // Service worker: caches the whole game so it runs offline. Bump VERSION on every release.
-const VERSION = 'rt-4.0.0';
+const VERSION = 'rt-4.1.0';
 const FILES = [
   './',
   'index.html',
@@ -11,11 +11,13 @@ const FILES = [
   'js/engine.js',
   'js/firebase-config.js',
   'js/fx.js',
+  'js/gems.js',
   'js/levels.js',
   'js/logo.js',
   'js/main.js',
   'js/match.js',
   'js/mp.js',
+  'js/mppool.js',
   'js/net.js',
   'js/profile.js',
   'js/themes.js',

@@ -1,7 +1,8 @@
 // Adds levels 101 to 200 to js/levels.js. Everything that is already in there stays untouched (progress, daily challenges).
 // node tools/addlevels.mjs POOL.json ... (pools from tools/genpool.mjs with seeds that are not used yet)
 import { readFileSync, writeFileSync } from 'fs';
-import { LEVELS, MP_POOL, DAILY, DAILY_START } from '../js/levels.js';
+import { LEVELS, DAILY, DAILY_START } from '../js/levels.js';
+import { MP_POOL } from '../js/mppool.js';
 import { shuffledDeck } from '../js/engine.js';
 const used = new Set([...LEVELS.map((l) => l[0]), ...MP_POOL.flat(), ...DAILY]);
 const pool = process.argv.slice(2).flatMap((f) => JSON.parse(readFileSync(f))).filter((p) => !used.has(p.seed));

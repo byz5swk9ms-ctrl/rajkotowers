@@ -11,6 +11,7 @@ export const GRACE_MS = 4000;      // extra time for the last scores to arrive
 export const entries = (l) => Object.entries((l && l.players) || {}).map(([uid, p]) => ({ uid, ...p }));
 export const sumRs = (p, upto = 99) => Object.entries((p && p.rs) || {}).reduce((a, [r, v]) => a + (+String(r).replace('r', '') <= upto ? (+v || 0) : 0), 0);
 export const rsOf = (p, r) => (p && p.rs ? p.rs['r' + r] : undefined);
+const wins = (p) => (p.w ? { w: p.w } : {}); // multiplayer wins so far, for the emerald beside the name
 export const stillIn = (l) => entries(l).filter((p) => p.inMatch && !p.out);
 
 // eliminations after round r for a match that started with n players (one player left for round 10)
@@ -78,7 +79,7 @@ export function advance(cur, step, now, { round, seeds, uid, score, start } = {}
   if (step === 'start') {
     if (l.status !== 'lobby' || !dueStep(l, now)) return undefined;
     const players = {};
-    entries(l).filter((p) => p.on).forEach((p) => { players[p.uid] = { n: p.n, joined: p.joined, on: true, ready: false, inMatch: true, total: 0, out: 0 }; });
+    entries(l).filter((p) => p.on).forEach((p) => { players[p.uid] = { n: p.n, joined: p.joined, on: true, ready: false, inMatch: true, total: 0, out: 0, ...wins(p) }; });
     return { ...l, status: 'round', round: 1, seeds, n0: Object.keys(players).length, start: now + FIRST_COUNTDOWN_MS, players, elim: null, next: null, solo: null, last: null, match: now };
   }
   if (step === 'again') return l.status === 'done' ? toLobby(l, now) : undefined;
@@ -140,7 +141,7 @@ const STALE_OWN_MS = 10 * 60e3;   // the same for somebody who was playing in it
 export function toLobby(l, now) {
   const players = {}, ps = {}, list = l.status === 'done' ? ranked(l) : [];
   list.forEach((p, i) => { ps[p.uid] = { s: p.total || 0, place: i + 1 }; });
-  entries(l).filter((p) => p.on && !p.left).forEach((p) => { players[p.uid] = { n: p.n, joined: p.joined, on: true, ready: false, total: 0, out: 0 }; });
+  entries(l).filter((p) => p.on && !p.left).forEach((p) => { players[p.uid] = { n: p.n, joined: p.joined, on: true, ready: false, total: 0, out: 0, ...wins(p) }; });
   return { title: l.title, created: l.created || now, touched: now, status: 'lobby', round: 0, players, last: list.length ? { match: l.match, n: list.length, ps } : l.last || null };
 }
 // Somebody opens the lobby: clears up what is left of old matches and says if he can come in.

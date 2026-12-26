@@ -369,8 +369,15 @@ export function doShuffle() {
   setTimeout(() => { render(); T.busy = false; T.cfg.onAction && T.cfg.onAction(ev); checkStuck(); }, 420);
   if (P.settings.fx) fx.burst(G.stock.x + G.cw / 2, G.stock.y + G.ch / 2, 40, 1.2);
 }
-export function undo() {
-  if (!T.game.undo()) return;
+// the round is lost, but the player takes the last move back and goes on
+export function takeBack() {
+  if (!T.ended || !T.game.history.length) return;
+  T.ended = false; T.busy = false;
+  undo(true);
+  resume();
+}
+export function undo(free = false) {
+  if (!T.game.undo(free)) return;
   clearHint(); T.blitzArmed = false; clearTargets();
   render();
   [0, 1, 2].forEach((p) => towersEl.children[p] && towersEl.children[p].classList.toggle('done', T.game.peaksDone[p]));
@@ -396,7 +403,6 @@ export function resetIdle() {
 function checkStuck() {
   const g = T.game;
   if (!g.noMovesLeft() || T.ended) return;
-  if (T.cfg.onStuck && T.cfg.onStuck()) return;
   setTimeout(() => end('stuck'), 500);
 }
 
@@ -411,12 +417,17 @@ export function end(reason) {
   T.cfg.onEnd && T.cfg.onEnd(reason, res);
 }
 
+// multiplayer: stop the clock while a question is on screen, go on with a new start time
+export function hold() { if (T.cfg && !T.ended) { T.cfg.hold = true; T.paused = true; hideCountdown(); } }
+export function release(startAt) { if (T.cfg && T.cfg.hold) { T.cfg.hold = false; T.cfg.startAt = startAt; } }
+
 export function pause() { T.paused = true; clearTimeout(idleTimer); }
 export function resume() { if (T.game && !T.ended && !(T.cfg.startAt && T.cfg.now() < T.cfg.startAt)) { T.paused = false; lastTick = performance.now(); resetIdle(); } }
 
 function tick() {
   if (!T.game || T.ended) return;
   const g = T.game, cfg = T.cfg;
+  if (cfg.hold) return;
   if (cfg.startAt) {
     const now = cfg.now();
     if (now < cfg.startAt) { showCountdown(Math.ceil((cfg.startAt - now) / 1000)); return; }
@@ -461,7 +472,7 @@ function setupControls(cfg) {
   }
 }
 
-// cfg: { mode, label, level, seed, round, helpers, timed, spells, startAt, now, world, onAction, onEnd, onStuck, controlsHTML, bindControls }
+// cfg: { mode, label, level, seed, round, helpers, timed, spells, startAt, now, world, onAction, onEnd, controlsHTML, bindControls }
 export function startRound(cfg, resumeState = null) {
   T.cfg = cfg; T.world = cfg.world || 0;
   T.ended = false; T.blitzArmed = false; T.busy = false; T.dealing = false; lastWarn = -1;

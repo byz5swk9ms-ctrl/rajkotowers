@@ -1,10 +1,12 @@
 // Multiplayer end to end against the local Firebase emulator (database + auth, project demo-rajkotowers) and a server on :8765.
 // node tools/mptest.cjs <players> <scenario> [screenshot folder]
-// scenarios: ready (everybody presses ready) | timer (nobody does) | host (the host disappears in round 2) | reload | leave
-//   watch (3+ players: finished and eliminated players spectate, the table must match move by move)
+// scenarios: ready (everybody presses ready) | timer (nobody does) | host (the host disappears in round 2) | reload
+//   watch (3+ players: eliminated players spectate, the table must match move by move; whoever is still in can not)
+//   leave (one player leaves in round 3: a notice, with 2 players the question whether to go on alone) | stop (the same, answer: end the match)
+//   final (the winner ends the match in round 10) | blip (one is ready, the other one loses the connection for a moment)
 const { chromium, devices } = require('playwright');
 const N = +(process.argv[2] || 2), SC = process.argv[3] || 'ready', DIR = process.argv[4];
-const ROUNDS = SC === 'timer' ? 4 : 10;
+const ROUNDS = SC === 'timer' ? 3 : SC === 'blip' ? 1 : 10;
 const U = 'http://127.0.0.1:8765/?nosw&emu', LOB = `t${SC}${Date.now() % 1e6}`;
 const NAMES = ['Robert', 'Mia', 'Tom', 'Ana', 'Leo', 'Eva', 'Max', 'Ida', 'Ben', 'Zoe'];
 const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
@@ -20,10 +22,16 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
   const shot = (p, n) => (DIR ? p.screenshot({ path: `${DIR}/mp-${SC}-${n}.png` }) : null);
   const st = (p) => p.evaluate(() => __rt.MP_state());
   await P[0].goto(U); await P[0].tap('[data-a=mp]'); await P[0].tap('[data-a=create]'); await P[0].fill('.inp', LOB); await P[0].tap('[data-a=ok]'); await P[0].waitForSelector('.lobby');
-  for (const p of P.slice(1)) { await p.goto(`${U}&lobby=${LOB}`); await p.waitForSelector('.lobby'); }
+  for (const p of P.slice(1)) {
+    if (p === P[1] && SC === 'ready') { // with one tap instead of the link
+      await p.goto(U); await p.tap('[data-a=mp]'); await p.tap('[data-a=join]'); await p.waitForSelector('#quickjoin'); await p.waitForTimeout(400); await shot(p, 'join');
+      if (!(await p.textContent('#quickjoin')).includes(LOB)) fail('letzte Lobby fehlt'); await p.tap('#quickjoin');
+    } else await p.goto(`${U}&lobby=${LOB}`);
+    await p.waitForSelector('.lobby');
+  }
   await P[0].waitForTimeout(400); await shot(P[0], 'lobby');
   for (const p of P) await p.tap('#btn-ready');
-  let alive = P.slice(), lastEnd = 0, watched = 0;
+  let alive = P.slice(), lastEnd = 0, watched = 0, shown = false;
   for (let r = 1; r <= ROUNDS; r++) {
     let act = [];
     await Promise.all(alive.map((p) => p.waitForFunction((k) => { const s = __rt.MP_state(); return s === `game-${k}` || s === `wait-${k}` || s === `watch-${k}`; }, r, { timeout: 25000 }).catch(async () => fail(`Runde ${r} startet nicht bei ${p.nm}: ${await st(p)} ${errs.slice(-2)}`))));
@@ -31,6 +39,7 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     await Promise.all(act.map((p) => p.waitForFunction(() => !__rt.B.T.paused && !__rt.B.T.busy, null, { timeout: 15000 })));
     if (lastEnd) gaps.push(((Date.now() - lastEnd) / 1000).toFixed(1));
     // everybody spams emojis, the reason for the old bug
+    if (SC === 'final' && r === 10) { await act[0].waitForSelector('#btn-fin:not(.hidden)'); await shot(act[0], 'round10'); await act[0].tap('#btn-fin'); await act[0].waitForTimeout(400); await shot(act[0], 'stop'); await act[0].tap('[data-a=fin]'); break; }
     await Promise.all(act.map(async (p) => { await p.tap('#btn-emo'); await p.tap('#emopop [data-e]'); }));
     if (SC === 'reload' && r === 2) { await act[1].reload(); await act[1].waitForFunction(() => __rt.MP_state() === 'game-2', null, { timeout: 10000 }).catch(() => fail('kommt nach Neuladen nicht zurück')); }
     // eliminated players choose somebody to watch; from the next round on the choice is kept
@@ -48,14 +57,19 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
       if (xy) await p.touchscreen.tap(xy[0], xy[1]); await p.waitForTimeout(90); } }));
     if (r === 1) await shot(act[0], 'game');
     if (SC === 'host' && r === 2) { await alive[0].context().close(); alive = alive.slice(1); act = act.slice(1); }
-    if (SC === 'leave' && r === 3) { await act[1].evaluate(() => __rt.MP.menu()); await act[1].tap('[data-a=leave]'); await act[1].tap('[data-a=yes]'); alive = alive.filter((p) => p !== act[1]); act = act.filter((p) => alive.includes(p)); }
+    if ((SC === 'leave' || SC === 'stop') && r === 3) { await act[1].evaluate(() => __rt.MP.menu()); await act[1].tap('[data-a=leave]'); await act[1].tap('[data-a=yes]'); alive = alive.filter((p) => p !== act[1]); act = act.filter((p) => alive.includes(p));
+      if (alive.length > 1) { await act[0].waitForSelector('#notice', { timeout: 5000 }); await act[0].waitForTimeout(400); await shot(act[0], 'notice'); }
+      else { // the clock stands still until there is an answer
+        await act[0].waitForSelector('.soloask', { timeout: 5000 }); await act[0].waitForTimeout(3000); await shot(act[0], 'ask');
+        const t = await act[0].evaluate(() => __rt.B.T.game.elapsed);
+        if (SC === 'stop') { await act[0].tap('[data-a=fin]'); break; }
+        await act[0].tap('[data-a=go]'); await act[0].waitForFunction(() => !__rt.B.T.paused && document.querySelector('#overlay').classList.contains('hidden'), null, { timeout: 5000 }).catch(() => fail('geht allein nicht weiter'));
+        const d = await act[0].evaluate(() => __rt.B.T.game.elapsed) - t; if (d < 0 || d > 1.6) fail('Uhr lief während der Frage weiter: ' + d);
+      } }
     await act[0].evaluate(() => __rt.B.end('stuck'));
     if (SC === 'watch') {
-      if (act.length > 1) { // finished early: watch the last player as well
-        await act[0].waitForSelector('.pickrow button', { timeout: 5000 }); if (r === 1) await shot(act[0], 'pick');
-        await act[0].tap(`.pickrow button:has-text("${target.nm}")`);
-      }
-      const viewers = [...outs, ...(act.length > 1 ? [act[0]] : [])];
+      if (act.length > 1) { await act[0].waitForSelector('.standings', { timeout: 5000 }); if (await act[0].$('.pickrow')) fail('Zuschauen möglich, obwohl noch im Spiel'); }
+      const viewers = outs;
       const state = (p) => p.evaluate(() => { const g = __rt.B.T.game; return JSON.stringify([g.removed, g.faceUp, g.piles, g.stock, g.score, g.streak]); });
       // a few more moves (also a wrong click) while they are watching
       if (target !== act[0]) await target.evaluate(async () => { const B = __rt.B, G = B.T.G, R = document.getElementById('stage').getBoundingClientRect();
@@ -67,8 +81,8 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
       const v = viewers[0];
       if (v && target !== act[0]) {
         const before = await state(v), xy = await v.evaluate(() => { const G = __rt.B.T.G; return [G.stock.x + 20, G.stock.y + 30]; }); await v.touchscreen.tap(...xy); if (await state(v) !== before) fail('Zuschauer kann mitspielen');
-        await v.tap('#btn-emo'); await v.waitForTimeout(300); if ([1, 9].includes(r)) await shot(v, 'watch' + r); await v.tap('#emopop [data-q=robi]'); await target.waitForSelector('.say'); if (r === 1) { await target.waitForTimeout(400); await shot(target, 'say-game'); await shot(v, 'watching'); }
-        await act[0].tap('#btn-overview');
+        await v.tap('#btn-emo'); await v.waitForTimeout(300); if ([1, 9].includes(r)) await shot(v, 'watch' + r); await v.tap('#emopop [data-q=robi]'); await target.waitForSelector('.say'); if (r === 3) { await target.waitForTimeout(400); await shot(target, 'say-game'); await shot(v, 'watching'); }
+        await v.tap('#btn-emo'); await v.waitForTimeout(700); await v.fill('.sayform .inp', 'Zuschauer <b>grüßt</b>'); await v.tap('.sayform .btn'); await target.waitForSelector('.say b:has-text("Zuschauer <b>grüßt</b>")', { timeout: 4000 }).catch(() => fail('Text kommt nicht an'));
       }
     }
     if (act.length > 1) { await act[0].waitForSelector('.standings', { timeout: 5000 }); await act[0].tap('.emorow button'); if (r === 1) { await act[0].waitForTimeout(600); await shot(act[0], 'wait'); }
@@ -79,20 +93,41 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     lastEnd = Date.now();
     await Promise.all(alive.map((p) => p.waitForFunction((k) => __rt.MP_state() === `results-${k}`, r, { timeout: 25000 }).catch(async () => fail(`keine Rangliste ${r} bei ${p.nm}: ${await st(p)}`))));
     lastEnd = Date.now();
-    const tot = await Promise.all(alive.map((p) => p.$$eval('.standings .srow > b', (e) => e.map((x) => x.textContent).join(' '))));
+    if (SC === 'blip') {
+      await P[0].waitForTimeout(800); await P[0].tap('#btn-next'); await P[1].evaluate(() => { const n = __rt.net; n.offline(); setTimeout(() => n.reconnect(), 2500); });
+      await P[0].waitForFunction(() => __rt.MP_state() === 'game-2', null, { timeout: 20000 }).catch(() => fail('Runde 2 startet nicht'));
+      const t = (Date.now() - lastEnd) / 1000; if (t < 9) fail(`Runde beginnt nach ${t} s, obwohl nicht alle bereit sind`);
+      console.log('OK blip', t); return b.close();
+    }
+    const tot = await Promise.all(alive.map((p) => p.$$eval('.podium .block span, .standings .pts small', (e) => e.map((x) => x.textContent).join(' '))));
     if (new Set(tot).size !== 1) fail('Ranglisten verschieden: ' + tot.join(' | '));
     await alive[0].tap('.emorow button');
     await alive[alive.length - 1].tap('.sayrow [data-q=king]');
-    if (SC === 'watch') { await alive[0].waitForSelector('.say'); await alive[0].waitForTimeout(300); if ([1, 8].includes(r)) await shot(alive[0], 'say' + r); for (const p of alive) if (await p.$('.pick')) { await shot(p, 'out' + r); break; } }
+    if (r === 1) { const q = alive[alive.length - 1]; await q.waitForTimeout(950); await q.fill('.sayform .inp', 'Gleich hole ich euch alle ein, wartet nur ab'); await q.tap('.sayform .btn'); await alive[0].waitForSelector('.say.long', { timeout: 4000 }).catch(() => fail('Text kommt nicht an')); await alive[0].waitForTimeout(500); await shot(alive[0], 'text'); }
+    if (SC === 'watch') { await alive[0].waitForSelector('.say'); await alive[0].waitForTimeout(300); for (const p of alive) if (await p.$('.pick')) { await shot(p, 'out' + r); break; } }
     if (SC === 'timer') { if (r === 1) { await alive[0].waitForTimeout(700); await shot(alive[0], 'results'); } if (r === ROUNDS) break; continue; }
-    for (const p of alive) { const btn = await p.$('#btn-next:not([disabled])'); if (btn) await btn.tap().catch(() => {}); if (p === alive[0] && [1, 8].includes(r)) { await p.waitForTimeout(150); await shot(p, 'ready' + r); } }
-    if (SC === 'leave' && alive.length < 2) break;
+    await alive[0].waitForTimeout(800);
+    if (DIR && !shown && await alive[0].$('.pod.danger, .srow.danger')) { shown = true; await alive[0].evaluate(() => { document.querySelector('.dlg').scrollTop = 0; }); await shot(alive[0], 'danger'); await alive[0].setViewportSize({ width: 844, height: 390 }); await alive[0].waitForTimeout(300); await shot(alive[0], 'danger-quer'); await alive[0].setViewportSize({ width: 390, height: 664 }); }
+    if (r === 9 || (r === 2 && SC === 'ready') || (r === 4 && SC === 'leave')) { for (const [k, p] of alive.entries()) if (k < 3) await shot(p, `results${r}-${k}`); }
+    for (const p of alive) { const btn = await p.$('#btn-next:not([disabled])'); if (btn) await btn.tap().catch(() => {}); if (p === alive[0] && [1, 5].includes(r)) { await p.waitForTimeout(150); await shot(p, 'ready' + r); } }
   }
   if (SC !== 'timer') {
     await Promise.all(alive.map((p) => p.waitForSelector('.winner', { timeout: 20000 }).catch(() => fail('keine Siegerehrung bei ' + p.nm))));
     await alive[0].waitForTimeout(3200); await shot(alive[0], 'final');
+    if (SC === 'stop' || SC === 'final') {
+      const s = await P[0].evaluate(() => ({ ...__rt.P().stats })), place = await alive[0].textContent('.fin h2');
+      const wins = await Promise.all(alive.map((p) => p.evaluate(() => __rt.P().stats.mpWins))); if (wins.reduce((a, x) => a + x, 0) !== 1) fail('Sieg nicht gezählt ' + wins + place + s.mpMatches);
+    }
+    if (SC === 'final') { // the others stay on the winner's screen until they go back themselves
+      await alive[0].tap('#btn-again'); await alive[0].waitForSelector('#btn-ready'); await alive[1].waitForTimeout(700); if (!(await alive[1].$('.winner'))) fail('Siegerehrung weg'); await shot(alive[1], 'again');
+      // everybody leaves, the lobby is still there for one tap
+      for (const p of alive) { await p.evaluate(() => __rt.titleScreen()); if (await p.$('.winner')) fail('?'); }
+      for (const p of alive) { await p.reload(); await p.waitForTimeout(1500); const lv = await p.$('.lobby [data-a=leave]') || await p.$('.winner [data-a=leave]'); if (lv) { await lv.tap(); await p.waitForSelector('.title'); } }
+      const p = alive[1]; await p.tap('[data-a=mp]'); await p.tap('[data-a=join]'); await p.waitForSelector('#quickjoin', { timeout: 5000 }); if (!/Gerade leer/.test(await p.textContent('#quickjoin'))) fail('Lobby nicht leer: ' + await p.textContent('#quickjoin'));
+      await p.tap('#quickjoin'); await p.waitForSelector('.lobby', { timeout: 5000 });
+    }
     if (SC === 'ready') { // rematch in the same lobby
-      await P[0].tap('#btn-again'); for (const p of P) { await p.waitForSelector('#btn-ready'); await p.tap('#btn-ready'); }
+      for (const p of P) { await p.tap('#btn-again'); await p.waitForSelector('#btn-ready'); await p.tap('#btn-ready'); }
       await Promise.all(P.map((p) => p.waitForFunction(() => __rt.MP_state() === 'game-1', null, { timeout: 15000 }).catch(() => fail('Revanche startet nicht'))));
     }
   }

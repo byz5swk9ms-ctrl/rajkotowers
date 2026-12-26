@@ -67,3 +67,6 @@ export function ask(title, text, { value = '', placeholder = '', ok = 'OK', max 
 export function starsHTML(n, total = 3) {
   return [...Array(total)].map((_, i) => `<svg class="${i < n ? 'on' : ''}"><use href="#i-star"/></svg>`).join('');
 }
+
+// iPhones leave the page shifted up after the keyboard closes
+document.addEventListener('focusout', () => setTimeout(() => { if (!/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) window.scrollTo(0, 0); }, 60));

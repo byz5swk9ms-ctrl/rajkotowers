@@ -160,11 +160,13 @@ export class Game {
       spellsUsed: this.spellsUsed, peaksDone: this.peaksDone });
   }
   push() { if (!this.helpers) return; this.history.push(this.snapshot()); if (this.history.length > 200) this.history.shift(); }
-  undo() {
-    if (!this.helpers || this.spells.undo <= 0) return false;
+  // free: after a lost round, does not use up the helper
+  undo(free = false) {
+    if (!this.helpers || (!free && this.spells.undo <= 0)) return false;
     const s = this.history.pop();
     if (!s) return false;
-    const left = this.spells.undo - 1;
+    const left = this.spells.undo - (free ? 0 : 1);
+    this.result = null;
     Object.assign(this, JSON.parse(s));
     this.spells.undo = left; // taking a move back gives other helpers back, but never the undo itself
     return true;

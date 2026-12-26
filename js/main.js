@@ -85,15 +85,17 @@ export function recordStats(g, won, total = g.score) {
 }
 
 function onSingleEnd(reason, res) {
-  const g = B.T.game, n = level, w = worldOf(n);
+  const g = B.T.game, n = level, w = worldOf(n), before = { ...P.stats };
   recordStats(g, res.won, res.total);
   P.current = null; P.spells = { ...g.spells };
   if (!res.won) {
     save();
     audio.sfx.lose();
+    const canBack = reason === 'stuck' && g.history.length > 0 && g.timeLeft > 0; // without time left it would not help
     const why = reason === 'timeout' ? 'Die Zeit ist abgelaufen.' : 'Keine Züge mehr.';
     dialog(`<h2>${reason === 'timeout' ? 'Zeit abgelaufen' : 'Leider verloren'}</h2><p>${why} ${g.cleared} von 28 Karten abgeräumt. Jedes Level ist lösbar, probier es nochmal!</p>
-      <div class="btns"><button class="btn primary" data-a="again">Level wiederholen</button><button class="btn" data-a="map">Beenden</button></div>`, {
+      <div class="btns"><button class="btn primary" data-a="again">Level wiederholen</button>${canBack ? '<button class="btn" data-a="back">Letzten Zug zurücknehmen <small>gratis</small></button>' : ''}<button class="btn" data-a="map">Beenden</button></div>`, {
+      back: () => { P.stats = before; closeOverlay(); B.takeBack(); }, // the round goes on, so it is not lost yet
       again: () => startLevel(n), map: () => levelMap(),
     });
     return;
@@ -311,7 +313,7 @@ const HOWTO = [
    <h4>Fehlklick</h4><p>Eine Karte, die nirgends passt, kostet Punkte (Level 1: −5.000 bis Level 10: −50.000). Die Kombo bleibt.</p>`,
   `<h4>Punkte</h4><p>Je weiter du in einer Welt kommst, desto mehr Punkte gibt es pro Karte. Dazu kommen:</p>
    <p>• Bonus fürs Abschließen: 125.000 bis 600.000<br>• <b>100.000</b> für jede Karte, die im Stapel übrig bleibt<br>• Restzeit wird in Punkte umgewandelt<br>• Jeder befreite Turm gibt Extra-Punkte</p>`,
-  `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück.</p>
+  `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück. Geht nichts mehr, darfst du den letzten Zug gratis zurücknehmen.</p>
    <p>Du startest mit 3 von jeder Sorte. Neue sind selten: In je 10 Leveln sind 2 bis 3 zufällige Helfer versteckt. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
    <h4>Welten</h4><p>20 Welten mit je 10 Leveln, von Sonnenaufgang bis zur Schwarzen Sonne. Jedes Level ist garantiert lösbar.</p>
    <h4>Multiplayer & Daily</h4><p>Dort gibt es keine Hilfen: alle spielen die gleichen Karten, nur Können zählt.</p>`,

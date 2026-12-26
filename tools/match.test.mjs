@@ -90,6 +90,12 @@ for (let n = 2; n <= 10; n++) {
   for (let i = 0; i < 6; i++) { g.useJoker(); g.undo(); }
   assert.equal(g.spells.undo, 0); assert.equal(g.undo(), false); assert.equal(g.spells.joker, 0);
 }
+{ // after a lost round the last move can be taken back for free
+  const g = new Game(20158, { spells: { joker: 1, undo: 2 } });
+  while (g.stock.length > 1) g.draw();
+  const s = g.score; g.draw(); g.finish(false);
+  assert.equal(g.undo(true), true); assert.equal(g.result, null); assert.equal(g.stock.length, 1); assert.equal(g.score, s); assert.deepEqual([g.spells.undo, g.spells.joker], [2, 1]);
+}
 { // helper rewards: 2 or 3 per ten levels, all different
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   const Pr = await import('../js/profile.js');

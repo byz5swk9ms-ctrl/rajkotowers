@@ -369,8 +369,15 @@ export function doShuffle() {
   setTimeout(() => { render(); T.busy = false; T.cfg.onAction && T.cfg.onAction(ev); checkStuck(); }, 420);
   if (P.settings.fx) fx.burst(G.stock.x + G.cw / 2, G.stock.y + G.ch / 2, 40, 1.2);
 }
-export function undo() {
-  if (!T.game.undo()) return;
+// the round is lost, but the player takes the last move back and goes on
+export function takeBack() {
+  if (!T.ended || !T.game.history.length) return;
+  T.ended = false; T.busy = false;
+  undo(true);
+  resume();
+}
+export function undo(free = false) {
+  if (!T.game.undo(free)) return;
   clearHint(); T.blitzArmed = false; clearTargets();
   render();
   [0, 1, 2].forEach((p) => towersEl.children[p] && towersEl.children[p].classList.toggle('done', T.game.peaksDone[p]));

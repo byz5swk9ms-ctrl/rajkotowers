@@ -396,7 +396,6 @@ export function resetIdle() {
 function checkStuck() {
   const g = T.game;
   if (!g.noMovesLeft() || T.ended) return;
-  if (T.cfg.onStuck && T.cfg.onStuck()) return;
   setTimeout(() => end('stuck'), 500);
 }
 
@@ -411,12 +410,17 @@ export function end(reason) {
   T.cfg.onEnd && T.cfg.onEnd(reason, res);
 }
 
+// multiplayer: stop the clock while a question is on screen, go on with a new start time
+export function hold() { if (T.cfg && !T.ended) { T.cfg.hold = true; T.paused = true; hideCountdown(); } }
+export function release(startAt) { if (T.cfg && T.cfg.hold) { T.cfg.hold = false; T.cfg.startAt = startAt; } }
+
 export function pause() { T.paused = true; clearTimeout(idleTimer); }
 export function resume() { if (T.game && !T.ended && !(T.cfg.startAt && T.cfg.now() < T.cfg.startAt)) { T.paused = false; lastTick = performance.now(); resetIdle(); } }
 
 function tick() {
   if (!T.game || T.ended) return;
   const g = T.game, cfg = T.cfg;
+  if (cfg.hold) return;
   if (cfg.startAt) {
     const now = cfg.now();
     if (now < cfg.startAt) { showCountdown(Math.ceil((cfg.startAt - now) / 1000)); return; }
@@ -461,7 +465,7 @@ function setupControls(cfg) {
   }
 }
 
-// cfg: { mode, label, level, seed, round, helpers, timed, spells, startAt, now, world, onAction, onEnd, onStuck, controlsHTML, bindControls }
+// cfg: { mode, label, level, seed, round, helpers, timed, spells, startAt, now, world, onAction, onEnd, controlsHTML, bindControls }
 export function startRound(cfg, resumeState = null) {
   T.cfg = cfg; T.world = cfg.world || 0;
   T.ended = false; T.blitzArmed = false; T.busy = false; T.dealing = false; lastWarn = -1;

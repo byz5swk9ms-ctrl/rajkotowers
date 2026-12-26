@@ -12,11 +12,12 @@ Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jede
 ## Aufbau
 - `index.html`, `css/`, `js/` – das komplette Spiel, kein Build-Schritt nötig
 - `js/engine.js` – Spiellogik und Löser
-- `js/levels.js` – 100 Level, alle garantiert lösbar (erzeugt mit `node tools/genlevels.mjs`)
+- `js/levels.js` – 200 Level in 20 Welten, alle garantiert lösbar und verschieden (101 bis 200 mit `tools/addlevels.mjs` ergänzt; vorhandene Level nie ändern)
 - `js/mp.js`, `js/match.js`, `js/net.js` – Multiplayer: Bildschirme, Match-Regeln, Firebase
 - `sw.js` – Offline-Cache. **Bei jeder Änderung `VERSION` in `sw.js` und `js/main.js` erhöhen**, sonst sehen Handys die alte Version.
+- `tools/make_worlds.py` – zeichnet die Hintergründe und Turmspitzen der 20 Welten
 - `tools/make_assets.py`, `tools/make_home.py` – erzeugen Hintergründe und App-Icons
-- `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator (`watch`: auch Zuschauer)
+- `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator (`watch`: auch Zuschauer, `leave`/`stop`: Verlassen, `final`: Finale beenden, `blip`: kurze Verbindungslücke)
 - `tools/soundtest.cjs` – misst, dass kein Klang schrill wird, auch nicht bei langen Kombos
 
 ## Lokal starten

@@ -1,4 +1,5 @@
-// The 10 worlds: from a bright morning (world 1) to the dark, magical void (world 10).
+// The 20 worlds: from a bright morning (1) to the dark void (10), then out of the night round the colour wheel
+// (violet, ice blue, turquoise, emerald, amber, copper, ruby, plum, indigo) into the black of world 20.
 // Each world sets CSS custom properties on <body>.
 
 const W = (o) => o;
@@ -53,6 +54,56 @@ export const WORLDS = [
     btn: ['linear-gradient(180deg,#24113d,#0b0414)', '#d9b8ff'], prim: ['linear-gradient(180deg,#c08bff,#7a2fe0)', '#ffffff'],
     back: ['radial-gradient(circle at 50% 40%,#2a1250,#07020f 70%)', '#9b4dff', 'repeating-conic-gradient(from 0deg at 50% 50%,transparent 0 10deg,rgba(155,77,255,.18) 10deg 12deg)', '◉', '#7ff6ff'],
     tower: ['#07020f', '#24113d', '#030006', '#9b4dff'], seg: ['linear-gradient(90deg,#9b4dff,#7ff6ff)', '#9b4dff', 'rgba(255,255,255,.1)'] }),
+  W({ name: 'Polarlicht', fx: 'snow', dark: true, color: '#59e0c8',
+    ui: ['linear-gradient(180deg,rgba(32,38,92,.9),rgba(18,18,56,.93))', '#14143a', '#6fd8cc', '#e6f6ff', '#a9c2e4', '#a8ffe6', '#ffffff', '#5cf0cc'],
+    btn: ['linear-gradient(180deg,#38489a,#1c2358)', '#c4fff0'], prim: ['linear-gradient(180deg,#8dffe0,#38bfae)', '#0c2038'],
+    back: ['linear-gradient(170deg,#4a3aa0,#1c5a78)', '#9ff5e2', 'repeating-linear-gradient(100deg,rgba(120,255,220,.26) 0 5px,transparent 5px 13px)', '❄', '#dcfff6'],
+    tower: ['#1e2a5a', '#3f5596', '#161e44', '#ffd27a'], seg: ['linear-gradient(90deg,#9b6bff,#5cf0cc)', '#5cf0cc', 'rgba(255,255,255,.14)'] }),
+  W({ name: 'Gletscherreich', fx: 'frost', dark: false, color: '#8fd0f2',
+    ui: ['rgba(246,252,255,.88)', 'rgba(236,247,253,.95)', '#86bfe2', '#143a5c', '#4d7596', '#1b5f94', '#143a5c', '#2f86d0'],
+    btn: ['linear-gradient(180deg,#ffffff,#d8effb)', '#1b5f94'], prim: ['linear-gradient(180deg,#6cbcf0,#2f7fc4)', '#ffffff'],
+    back: ['linear-gradient(150deg,#e8f7ff,#7ab8de)', '#ffffff', 'linear-gradient(60deg,rgba(255,255,255,.6) 25%,transparent 25% 50%,rgba(47,127,196,.18) 50% 75%,transparent 75%) 0 0/16px 28px', '✧', '#2f7fc4'],
+    tower: ['#a4d2ec', '#f0faff', '#7ab4d8', '#2f78b0'], seg: ['linear-gradient(90deg,#4aa6e6,#b8e6ff)', '#6cbcf0', 'rgba(20,58,92,.15)'] }),
+  W({ name: 'Korallenriff', fx: 'bubbles', dark: false, color: '#35c0c8',
+    ui: ['rgba(240,255,253,.88)', 'rgba(228,250,248,.95)', '#58c4c6', '#0c4048', '#3c767c', '#c23f5c', '#0c4048', '#f0607a'],
+    btn: ['linear-gradient(180deg,#ffffff,#d2f5f1)', '#0f7078'], prim: ['linear-gradient(180deg,#ff9a90,#ea5a76)', '#ffffff'],
+    back: ['linear-gradient(170deg,#4fd4d6,#14808e)', '#e2fffb', 'radial-gradient(circle at 50% 100%,transparent 0 5px,rgba(255,255,255,.42) 5px 6.5px,transparent 6.5px) 0 0/14px 8px', '❋', '#ffd0c8'],
+    tower: ['#ef8f86', '#ffc9b4', '#d8707a', '#fff2d8'], seg: ['linear-gradient(90deg,#ff8f96,#ffd08a)', '#ff8f96', 'rgba(12,64,72,.16)'] }),
+  W({ name: 'Smaragddschungel', fx: 'pollen', dark: false, color: '#2fae6c',
+    ui: ['rgba(247,255,240,.9)', 'rgba(236,250,228,.95)', '#6dbb84', '#123f2a', '#46735a', '#147048', '#123f2a', '#d9861a'],
+    btn: ['linear-gradient(180deg,#fbfff4,#d5f0cf)', '#147048'], prim: ['linear-gradient(180deg,#4cc887,#1a8a55)', '#ffffff'],
+    back: ['linear-gradient(160deg,#2fa868,#0e5a3c)', '#d6f2a8', 'repeating-linear-gradient(60deg,rgba(214,242,168,.22) 0 3px,transparent 3px 12px),repeating-linear-gradient(-60deg,rgba(214,242,168,.22) 0 3px,transparent 3px 12px)', '❧', '#f2ffc8'],
+    tower: ['#7f9f74', '#b9cf9c', '#5f8566', '#153f30'], seg: ['linear-gradient(90deg,#35b877,#e6e05a)', '#4cc887', 'rgba(18,63,42,.15)'] }),
+  W({ name: 'Bernsteinhain', fx: 'amber', dark: false, color: '#e8a832',
+    ui: ['rgba(255,251,234,.9)', 'rgba(255,245,218,.95)', '#d6a548', '#46300c', '#85683a', '#955a10', '#46300c', '#d2691a'],
+    btn: ['linear-gradient(180deg,#fffcf0,#f7e3b0)', '#8a5210'], prim: ['linear-gradient(180deg,#ffc848,#e08a1c)', '#3c2404'],
+    back: ['linear-gradient(160deg,#e6a531,#9a5a14)', '#fff0b8', 'radial-gradient(ellipse at 50% 50%,rgba(255,240,184,.4) 0 22%,transparent 24%) 0 0/12px 20px', '❦', '#fff6d0'],
+    tower: ['#a06a2a', '#d9a552', '#7d4c1c', '#fff0b4'], seg: ['linear-gradient(90deg,#f0a020,#fff0a0)', '#ffc848', 'rgba(70,48,12,.15)'] }),
+  W({ name: 'Kupferstadt', fx: 'sparks', dark: true, color: '#d07a3c',
+    ui: ['linear-gradient(180deg,rgba(92,44,24,.93),rgba(54,24,13,.95))', '#36180d', '#e09a58', '#ffeeda', '#e2b48e', '#ffc888', '#fff6ea', '#6fd0b4'],
+    btn: ['linear-gradient(180deg,#8a4828,#4e2414)', '#ffd9ac'], prim: ['linear-gradient(180deg,#74cdb2,#33806e)', '#0a2620'],
+    back: ['linear-gradient(160deg,#b8622e,#5a2814)', '#ffc888', 'repeating-radial-gradient(circle at 50% 50%,transparent 0 7px,rgba(255,200,136,.28) 7px 9px)', '⚙', '#ffe0b4'],
+    tower: ['#7a3a1e', '#c97a42', '#5a2814', '#ffdc8a'], seg: ['linear-gradient(90deg,#e08040,#ffe09a)', '#ffb060', 'rgba(255,255,255,.14)'] }),
+  W({ name: 'Rubinschlucht', fx: 'shards', dark: true, color: '#d8344a',
+    ui: ['linear-gradient(180deg,rgba(88,16,34,.93),rgba(46,7,20,.95))', '#30081a', '#f0707a', '#ffe6e2', '#e6a4a4', '#ffa8a0', '#fff4f0', '#ffb070'],
+    btn: ['linear-gradient(180deg,#80203a,#470d22)', '#ffd0c8'], prim: ['linear-gradient(180deg,#ff7a80,#cf2444)', '#ffffff'],
+    back: ['linear-gradient(160deg,#c02440,#520a20)', '#ff9a96', 'linear-gradient(135deg,rgba(255,160,150,.3) 25%,transparent 25% 50%,rgba(255,160,150,.16) 50% 75%,transparent 75%) 0 0/18px 18px', '◆', '#ffd4cc'],
+    tower: ['#5a1020', '#8e2630', '#3a0a18', '#ff9a7a'], seg: ['linear-gradient(90deg,#f0384e,#ffb48a)', '#ff5a6a', 'rgba(255,255,255,.13)'] }),
+  W({ name: 'Nachtrosen', fx: 'roses', dark: true, color: '#b8386e',
+    ui: ['linear-gradient(180deg,rgba(66,20,58,.93),rgba(32,9,32,.95))', '#240a24', '#d8669a', '#ffe4f0', '#d3a0bc', '#ff9ec2', '#fff2f8', '#ff8ab4'],
+    btn: ['linear-gradient(180deg,#662050,#350e30)', '#ffc6dc'], prim: ['linear-gradient(180deg,#f0709c,#a82460)', '#ffffff'],
+    back: ['linear-gradient(160deg,#6e1c50,#260a28)', '#f088b0', 'repeating-linear-gradient(45deg,transparent 0 8px,rgba(240,136,176,.24) 8px 9.5px),repeating-linear-gradient(-45deg,transparent 0 8px,rgba(240,136,176,.24) 8px 9.5px)', '❀', '#ffb4d0'],
+    tower: ['#2a0e2a', '#4e1c46', '#1a0818', '#ff9ac0'], seg: ['linear-gradient(90deg,#c02458,#ffa8c8)', '#ff6a9c', 'rgba(255,255,255,.12)'] }),
+  W({ name: 'Sternenmeer', fx: 'stars', dark: true, color: '#5a4fd0',
+    ui: ['linear-gradient(180deg,rgba(38,30,100,.92),rgba(16,12,52,.95))', '#120e38', '#8f86f0', '#ece8ff', '#b2aade', '#cdbcff', '#ffffff', '#ffcf9a'],
+    btn: ['linear-gradient(180deg,#42369a,#201a58)', '#ddd4ff'], prim: ['linear-gradient(180deg,#ffd8a8,#e58fb0)', '#2a1650'],
+    back: ['radial-gradient(circle at 30% 25%,#5a46b8,#15103e 75%)', '#b4a4ff', 'radial-gradient(circle,rgba(255,255,255,.7) 0 1px,transparent 1.6px) 0 0/11px 13px,radial-gradient(circle,rgba(255,216,168,.6) 0 1px,transparent 1.6px) 5px 7px/17px 19px', '☄', '#ffe0b8'],
+    tower: ['#1a1444', '#3a2e80', '#100c30', '#ffd9a8'], seg: ['linear-gradient(90deg,#7a6cff,#ffd0b0)', '#9a8cff', 'rgba(255,255,255,.13)'] }),
+  W({ name: 'Schwarze Sonne', fx: 'ash', dark: true, color: '#7a2a18',
+    ui: ['linear-gradient(180deg,rgba(24,14,14,.94),rgba(6,3,4,.97))', '#080405', '#a8542e', '#f6e4d8', '#b0968a', '#ffb888', '#fff4ea', '#ff9450'],
+    btn: ['linear-gradient(180deg,#2a1816,#0e0707)', '#ffcaa0'], prim: ['linear-gradient(180deg,#ffb070,#c4441c)', '#160503'],
+    back: ['radial-gradient(circle at 50% 42%,#000 0 24%,#ffb070 25% 27%,#3a120a 34%,#0a0405 75%)', '#a8542e', 'none', '', '#ffb070'],
+    tower: ['#0a0607', '#1e1416', '#040203', '#ff6a34'], seg: ['linear-gradient(90deg,#b8361a,#ffd0a0)', '#ff8a4a', 'rgba(255,255,255,.1)'] }),
 ];
 
 // Start screen and all menus: always the look of the logo (dark, orange, purple), no matter which level is next.
@@ -79,6 +130,6 @@ export function applyWorld(i) {
   const b = document.body;
   for (const k in v) b.style.setProperty(k, v[k]);
   b.classList.toggle('light', !w.dark);
-  b.dataset.world = i === 'home' ? i : (i % 10) + 1;
+  b.dataset.world = i === 'home' ? i : (i % WORLDS.length) + 1;
   return w;
 }

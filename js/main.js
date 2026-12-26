@@ -11,17 +11,17 @@ import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
 
-export const VERSION = '3.1.0';
+export const VERSION = '4.0.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
 // ---------------------------------------------------------------- worlds / theme
 const levelSeed = (n) => (n <= LEVELS.length ? LEVELS[n - 1][0] : 70000 + n * 7);
 const starNeeds = (n) => (n <= LEVELS.length ? [LEVELS[n - 1][1], LEVELS[n - 1][2]] : [3, 6]);
-export const worldOf = (n) => Math.floor((n - 1) / 10) % 10;
+export const worldOf = (n) => Math.floor((n - 1) / 10) % WORLDS.length;
 const roundOf = (n) => ((n - 1) % 10) + 1;
 let curWorld = -1;
-// w: 0..9 for a world, 'home' for the start screen and all menus
+// w: 0..19 for a world, 'home' for the start screen and all menus
 export function applyTheme(w) {
   const W = applyWorld(w);
   const meta = document.querySelector('meta[name=theme-color]');
@@ -59,37 +59,12 @@ export function startLevel(n, resumeState = null) {
     mode: 'single', label: `Level ${n}`, level: n, seed: levelSeed(n), round: roundOf(n), helpers: true, timed: true, spells: { ...P.spells }, world: w,
     onAction: () => persistSingle(),
     onEnd: onSingleEnd,
-    onStuck: stuckDialog,
   }, resumeState);
   persistSingle();
   if (n === 1 && !P.seenHowto) { P.seenHowto = true; save(); setTimeout(() => { B.pause(); howto(0, true); }, 1300); }
 }
 
 const HELPER_NAMES = { joker: 'Joker', blitz: 'Blitz', shuffle: 'Mischen', undo: 'Zurück' };
-
-function stuckDialog() {
-  const g = B.T.game;
-  const canShuffle = g.spells.shuffle > 0 && g.faceUp.some((f, i) => !f && !g.removed[i]);
-  const opts = [];
-  if (g.spells.joker > 0) opts.push(['joker', `Joker einsetzen <small>(${g.spells.joker})</small>`]);
-  if (g.spells.blitz > 0) opts.push(['blitz', `Blitz einsetzen <small>(${g.spells.blitz})</small>`]);
-  if (canShuffle) opts.push(['shuffle', `Mischen <small>(${g.spells.shuffle})</small>`]);
-  const canUndo = g.spells.undo > 0 && g.history.length > 0;
-  if (!opts.length && !canUndo) return false;
-  setTimeout(() => {
-    B.pause();
-    dialog(`<h2>Keine Züge mehr</h2><p>Der Stapel ist leer und keine Karte passt. Mit einem Helfer kannst du weiterspielen. Die Zeit ist angehalten.</p>
-      <div class="btns">${opts.map(([k, t]) => `<button class="btn primary" data-a="${k}">${t}</button>`).join('')}
-      ${canUndo ? `<button class="btn${opts.length ? '' : ' primary'}" data-a="undo">Zug zurücknehmen <small>(${g.spells.undo})</small></button>` : ''}<button class="btn quiet" data-a="give">Aufgeben</button></div>`, {
-      joker: () => { closeOverlay(); B.resume(); B.doJoker(); },
-      blitz: () => { closeOverlay(); B.resume(); B.armBlitz(); },
-      shuffle: () => { closeOverlay(); B.resume(); B.doShuffle(); },
-      undo: () => { closeOverlay(); B.resume(); B.undo(); },
-      give: () => { closeOverlay(); B.end('stuck'); },
-    });
-  }, 450);
-  return true;
-}
 
 export function breakdownHTML(res, g) {
   return `<div class="breakdown"><div><span>Karten & Kombos</span><b>${fmt(res.base)}</b></div>
@@ -118,7 +93,7 @@ function onSingleEnd(reason, res) {
     audio.sfx.lose();
     const why = reason === 'timeout' ? 'Die Zeit ist abgelaufen.' : 'Keine Züge mehr.';
     dialog(`<h2>${reason === 'timeout' ? 'Zeit abgelaufen' : 'Leider verloren'}</h2><p>${why} ${g.cleared} von 28 Karten abgeräumt. Jedes Level ist lösbar, probier es nochmal!</p>
-      <div class="btns"><button class="btn primary" data-a="again">Nochmal versuchen</button><button class="btn" data-a="map">Zur Level-Karte</button></div>`, {
+      <div class="btns"><button class="btn primary" data-a="again">Level wiederholen</button><button class="btn" data-a="map">Beenden</button></div>`, {
       again: () => startLevel(n), map: () => levelMap(),
     });
     return;
@@ -138,7 +113,7 @@ function onSingleEnd(reason, res) {
   if (improved) {
     const tot = worldTotal(w);
     localWorld(w, tot);
-    if (P.name) net.submitScore('world', `w${w + 1}`, P.name, tot);
+    syncWorlds();
   }
   save();
   audio.sfx.win();
@@ -150,7 +125,7 @@ function onSingleEnd(reason, res) {
       <p>${stars < 3 ? `Für ${stars + 1} Sterne: mindestens ${stars === 1 ? n2 : n3} Karten im Stapel übrig lassen.` : 'Perfekt gespielt!'}${improved ? ' Neuer Rekord für dieses Level!' : ''}</p>
       ${breakdownHTML(res, g)}
       ${gift ? `<div class="reward gift"><svg><use href="#i-${gift}"/></svg><span>Helfer gefunden: <b>+1 ${HELPER_NAMES[gift]}</b></span></div>` : ''}
-      ${worldDone ? `<div class="reward">Welt ${w + 1} abgeschlossen! Weiter geht's in ${esc(WORLDS[(w + 1) % 10].name)}.</div>` : ''}
+      ${worldDone ? `<div class="reward">Welt ${w + 1} abgeschlossen! Weiter geht's in ${esc(WORLDS[(w + 1) % WORLDS.length].name)}.</div>` : ''}
       <div class="btns"><button class="btn primary" data-a="next">Weiter zu Level ${n + 1}</button>
       <div class="row"><button class="btn" data-a="again">Nochmal</button><button class="btn" data-a="map">Karte</button></div></div>`, {
       next: () => startLevel(n + 1), again: () => startLevel(n), map: () => levelMap(),
@@ -172,13 +147,13 @@ function dailyScreen() {
     <div class="statgrid"><div><b>${P.stats.dailyStreak}</b><span>Tage in Folge</span></div><div><b>${fmt(P.stats.dailyBest)}</b><span>Bester Tag</span></div></div>
     <div class="btns"><button class="btn primary" data-a="go">${done ? 'Nochmal spielen (zählt nicht)' : 'Challenge starten'}</button>
     <button class="btn" data-a="lb">Bestenliste von heute</button><button class="btn quiet" data-a="back">Zurück</button></div>`, {
-    go: () => startDaily(), lb: () => leaderboards('daily'), back: () => titleScreen(),
+    go: () => startDaily(), lb: () => leaderboards('daily', day), back: () => titleScreen(),
   });
 }
 
 function startDaily() {
   const day = today();
-  const first = P.daily[day] === undefined, world = ((dailyIndex(day) % 10) + 10) % 10;
+  const first = P.daily[day] === undefined, world = ((dailyIndex(day) % WORLDS.length) + WORLDS.length) % WORLDS.length;
   applyTheme(world);
   closeOverlay();
   B.startRound({
@@ -204,7 +179,7 @@ function startDaily() {
       setTimeout(() => (B.T.game !== g || !overlay.classList.contains('hidden')) || dialog(`<h2>${res.won ? 'Challenge geschafft!' : reason === 'timeout' ? 'Zeit abgelaufen' : 'Keine Züge mehr'}</h2>
         ${breakdownHTML(res, g)}<p>${first ? 'Dein Ergebnis ist in der Bestenliste von heute.' : 'Übungsrunde, zählt nicht für die Bestenliste.'}</p>
         <div class="btns"><button class="btn primary" data-a="lb">Bestenliste ansehen</button><button class="btn" data-a="home">Hauptmenü</button></div>`, {
-        lb: () => { applyTheme('home'); leaderboards('daily'); }, home: () => titleScreen(),
+        lb: () => { applyTheme('home'); leaderboards('daily', day); }, home: () => titleScreen(),
       }), res.won ? 1000 : 400);
     },
   });
@@ -245,7 +220,7 @@ export async function ensureName(why = '') {
   if (P.name) return P.name;
   const n = await ask('Wie heißt du?', why || 'Dein Name erscheint in Bestenlisten und im Multiplayer.', { placeholder: 'Spielername', max: 16 });
   if (!n) return null;
-  P.name = n.slice(0, 16); save();
+  P.name = n.slice(0, 16); save(); syncWorlds();
   return P.name;
 }
 
@@ -257,7 +232,7 @@ function levelMap() {
   const total = Math.max(LEVELS.length, Math.ceil(P.unlocked / 10) * 10);
   let html = '';
   for (let w = 0; w < total / 10; w++) {
-    const t = w % 10;
+    const t = w % WORLDS.length;
     let cells = '';
     for (let n = w * 10 + 1; n <= w * 10 + 10; n++) {
       const s = P.stars[n] || 0, locked = n > P.unlocked;
@@ -312,7 +287,7 @@ function settings(back) {
     <div class="btns"><button class="btn primary" data-a="back">Fertig</button><button class="btn" data-a="howto">Anleitung</button><button class="btn quiet" data-a="reset">Spielstand zurücksetzen</button></div>
     <div class="version">Version ${VERSION}</div>`, {
     back: () => back(), howto: () => howto(0, false, () => settings(back)),
-    name: async () => { const n = await ask('Spielername', '', { value: P.name, max: 16 }); if (n) { P.name = n.slice(0, 16); save(); net.renameEverywhere(P.name); } settings(back); },
+    name: async () => { const n = await ask('Spielername', '', { value: P.name, max: 16 }); if (n) { P.name = n.slice(0, 16); save(); net.renameEverywhere(P.name); syncWorlds(); } settings(back); },
     reset: () => dialog('<h2>Wirklich zurücksetzen?</h2><p>Alle Level, Sterne und Statistiken auf diesem Gerät werden gelöscht.</p><div class="btns"><button class="btn primary" data-a="no">Abbrechen</button><button class="btn" data-a="yes">Ja, alles löschen</button></div>', {
       no: () => settings(back), yes: () => { reset(); B.stopRound(); titleScreen(); },
     }),
@@ -338,7 +313,7 @@ const HOWTO = [
    <p>• Bonus fürs Abschließen: 125.000 bis 600.000<br>• <b>100.000</b> für jede Karte, die im Stapel übrig bleibt<br>• Restzeit wird in Punkte umgewandelt<br>• Jeder befreite Turm gibt Extra-Punkte</p>`,
   `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück.</p>
    <p>Du startest mit 3 von jeder Sorte. Neue sind selten: In je 10 Leveln sind 2 bis 3 zufällige Helfer versteckt. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
-   <h4>Welten</h4><p>10 Welten mit je 10 Leveln, von Sonnenaufgang bis Schattenthron. Jedes Level ist garantiert lösbar.</p>
+   <h4>Welten</h4><p>20 Welten mit je 10 Leveln, von Sonnenaufgang bis zur Schwarzen Sonne. Jedes Level ist garantiert lösbar.</p>
    <h4>Multiplayer & Daily</h4><p>Dort gibt es keine Hilfen: alle spielen die gleichen Karten, nur Können zählt.</p>`,
 ];
 function howto(page = 0, first = false, back = null) {
@@ -357,63 +332,94 @@ function howto(page = 0, first = false, back = null) {
 
 // ---------------------------------------------------------------- statistics
 function statsScreen() {
-  const s = P.stats;
-  const stars = Object.values(P.stars).reduce((a, b) => a + b, 0);
-  const rate = s.played ? Math.round((s.won / s.played) * 100) : 0;
-  const box = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  let worlds = '';
-  for (let w = 0; w < 10; w++) {
-    const done = Object.keys(P.stars).filter((n) => worldOf(+n) === w && +n <= 100).length;
-    worlds += `<div class="wrow" style="--wc:${WORLDS[w].color}"><span class="dot"></span><span class="wn">${w + 1}. ${WORLDS[w].name}</span><span class="ws">★ ${worldStars(w)}/30</span><b>${fmt(worldTotal(w))}</b><small>${done}/10</small></div>`;
-  }
-  const avgPlace = s.mpMatches ? (s.mpPlaces / s.mpMatches).toFixed(1) : '–';
+  const s = P.stats, W = WORLDS.length, top = W * 10;
+  const stars = Object.entries(P.stars).reduce((a, [n, v]) => a + (+n <= top ? v : 0), 0), reached = Math.min(P.unlocked, top);
+  const cur = worldOf(reached), pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const ring = (p, inner) => `<div class="sring" style="--p:${p}">${inner}</div>`;
+  const fact = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  const worlds = WORLDS.map((w, i) => {
+    const open = P.unlocked > i * 10, st = worldStars(i);
+    return `<button class="wtile${open ? '' : ' locked'}${i === cur ? ' cur' : ''}" data-w="${i}" style="--wc:${w.color};--p:${st / 30};background-image:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.62)),url(assets/img/bg-w${i + 1}.svg)">${open ? `<b>${i + 1}</b><small>★ ${st}</small>` : '<svg><use href="#i-lock"/></svg>'}<i></i></button>`;
+  }).join('');
   overlay.className = '';
-  overlay.innerHTML = `<div class="panel-screen"><header><button class="hbtn" data-a="back" aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2>Statistik${P.name ? ` · ${esc(P.name)}` : ''}</h2></header><div class="scroll">
-    <h3 class="sec">Allgemein</h3><div class="statgrid g3">
-      ${box(Math.min(P.unlocked, 100), 'Level erreicht')}${box(stars, 'Sterne')}${box(s.threeStars, 'Level mit 3 ★')}
-      ${box(s.played, 'Runden gespielt')}${box(s.won, 'Gewonnen')}${box(rate + '%', 'Gewinnquote')}
-      ${box(fmt(s.bestRound), 'Beste Runde')}${box(fmt(s.totalScore), 'Punkte gesamt')}${box('×' + s.bestStreak, 'Beste Kombo')}
-      ${box(fmt(s.cards), 'Karten abgeräumt')}${box(fmt(s.misses), 'Fehlklicks')}${box(Math.round(s.time / 60) + ' min', 'Spielzeit')}</div>
-    <h3 class="sec">Welten <small>Summe der besten Level-Punkte</small></h3><div class="wlist">${worlds}</div>
-    <h3 class="sec">Tägliche Challenge</h3><div class="statgrid g3">${box(s.dailyPlayed, 'Gespielt')}${box(s.dailyStreak, 'Tage in Folge')}${box(fmt(s.dailyBest), 'Bester Tag')}</div>
-    <h3 class="sec">Multiplayer</h3><div class="statgrid g3">${box(s.mpMatches, 'Matches')}${box(s.mpWins, 'Siege')}${box(fmt(s.mpBest), 'Bester Score')}
-      ${box(s.mpRounds, 'Runden gespielt')}${box(avgPlace, 'Ø Platz')}${box(s.mpMatches ? Math.round((s.mpWins / s.mpMatches) * 100) + '%' : '–', 'Siegquote')}</div>
-    <div class="btns" style="margin:18px 0"><button class="btn primary" data-a="lb"><svg><use href="#i-trophy"/></svg>Zu den Bestenlisten</button></div>
+  overlay.innerHTML = `<div class="panel-screen stats"><header><button class="hbtn" data-a="back" aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2>Statistik</h2></header><div class="scroll">
+    <section class="shero" style="background-image:linear-gradient(100deg,rgba(10,4,20,.82),rgba(10,4,20,.35)),url(assets/img/bg-w${cur + 1}.svg)">${ring(reached / top, `<small>Level</small><b>${reached}</b>`)}
+      <div><h3>${esc(P.name || 'Dein Spiel')}</h3><p>Welt ${cur + 1} · ${WORLDS[cur].name}</p><p class="sst">★ ${stars} <small>von ${top * 3}</small></p></div></section>
+    <div class="srecs">${fact('×' + s.bestStreak, 'Beste Kombo')}${fact(MP.shortNum(s.bestRound), 'Beste Runde')}${fact(pct(s.won, s.played) + '%', 'Gewonnen')}</div>
+    <div class="scards"><section class="mpc"><svg><use href="#i-trophy"/></svg><h3>Multiplayer</h3><b>${s.mpWins}</b><p>${s.mpWins === 1 ? 'Sieg' : 'Siege'} in ${s.mpMatches} ${s.mpMatches === 1 ? 'Match' : 'Matches'}</p><div class="bar"><i style="width:${pct(s.mpWins, s.mpMatches)}%"></i></div><small>Rekord ${MP.shortNum(s.mpBest)}</small></section>
+      <section class="dac"><svg><use href="#i-cal"/></svg><h3>Daily</h3><b>${s.dailyStreak}</b><p>${s.dailyStreak === 1 ? 'Tag' : 'Tage'} in Folge</p><div class="week">${weekDots()}</div><small>Rekord ${MP.shortNum(s.dailyBest)}</small></section></div>
+    <h3 class="sec">Deine Welten</h3><div class="wtiles">${worlds}</div><div class="winfo" id="winfo"></div>
+    <div class="btns" style="margin:16px 0 4px"><button class="btn primary" data-a="lb"><svg><use href="#i-trophy"/></svg>Bestenlisten</button></div>
   </div></div>`;
   bind({ back: () => titleScreen(), lb: () => leaderboards() });
+  const info = (i) => {
+    $$('.wtile', overlay).forEach((b, k) => b.classList.toggle('on', k === i));
+    $('#winfo').innerHTML = P.unlocked > i * 10 ? `<b>${WORLDS[i].name}</b><span>${fmt(worldTotal(i))} Punkte</span>` : `<b>${WORLDS[i].name}</b><span>ab Level ${i * 10 + 1}</span>`;
+  };
+  $$('.wtile', overlay).forEach((b) => { b.onclick = () => { audio.sfx.click(); info(+b.dataset.w); }; });
+  info(cur);
 }
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shiftDay = (day, n) => { const [y, m, d] = day.split('-').map(Number); return dayKey(new Date(y, m - 1, d + n)); };
+// the last seven days, filled if the daily challenge was played
+const weekDots = () => [6, 5, 4, 3, 2, 1, 0].map((k) => { const d = shiftDay(today(), -k); return `<i class="${P.daily[d] !== undefined ? 'on' : ''}">${'SMDMDFS'[new Date(d + 'T12:00').getDay()]}</i>`; }).join('');
 
 // ---------------------------------------------------------------- leaderboards
-const lbState = { cat: 'world', scope: 'global', world: 0 };
-export async function leaderboards(cat = null) {
-  if (cat) lbState.cat = cat;
-  const st = lbState;
-  if (st.scope === 'global' && !P.name) { const n = await ensureName('Für die globale Bestenliste brauchst du einen Namen.'); if (!n) st.scope = 'local'; }
+// Sends the totals of all worlds that the leaderboard does not have yet (played offline, without a name, name changed).
+let syncing = false;
+async function syncWorlds() {
+  if (!P.name || syncing || !net.online()) return;
+  syncing = true;
+  for (let w = 0; w < WORLDS.length; w++) {
+    const total = worldTotal(w), key = `${total}|${P.name}`;
+    if (total && P.synced[w] !== key && await net.submitScore('world', `w${w + 1}`, P.name, total)) { P.synced[w] = key; save(); }
+  }
+  syncing = false;
+}
+
+const BOARDS_SINCE = '2026-12-23'; // the leaderboards started again with version 3.0
+const lbState = { cat: 'world', world: -1, day: null }; // world -1 = all worlds together
+let lbRun = 0;
+export async function leaderboards(cat = null, day = null) {
+  const st = lbState, run = ++lbRun;
+  if (cat) st.cat = cat;
+  if (day || !st.day) st.day = day || today();
+  if (!P.name) await ensureName('Mit einem Namen stehst du auch selbst in den Bestenlisten.');
+  if (run !== lbRun) return;
+  const go = (f) => { audio.sfx.click(); f(); leaderboards(); };
   const tab = (k, l) => `<button class="seg${st.cat === k ? ' on' : ''}" data-cat="${k}">${l}</button>`;
-  const sc = (k, l) => `<button class="seg${st.scope === k ? ' on' : ''}" data-scope="${k}">${l}</button>`;
-  const worlds = st.cat === 'world' ? `<div class="chips">${WORLDS.map((w, i) => `<button class="chip${st.world === i ? ' on' : ''}" data-w="${i}" style="--wc:${w.color}">${i + 1}</button>`).join('')}</div>` : '';
-  const sub = st.cat === 'world' ? `Welt ${st.world + 1} · ${WORLDS[st.world].name}` : st.cat === 'daily' ? `Challenge vom ${today().split('-').reverse().join('.')}` : 'Bester Match-Score';
+  const chip = (i, l, c) => `<button class="chip${st.world === i ? ' on' : ''}${i < 0 ? ' all' : ''}" data-w="${i}" style="--wc:${c}">${l}</button>`;
+  const old = $('.chips', overlay), scroll = old ? old.scrollLeft : 0;
+  const filter = st.cat === 'world' ? `<div class="chips">${chip(-1, 'Gesamt', '#ffb347')}${WORLDS.map((w, i) => chip(i, i + 1, w.color)).join('')}</div>`
+    : st.cat === 'daily' ? `<div class="datebar"><button data-d="-1" aria-label="Tag davor" ${st.day <= BOARDS_SINCE ? 'disabled' : ''}><svg><use href="#i-back"/></svg></button>
+      <label><svg><use href="#i-cal"/></svg><span>${st.day === today() ? 'Heute, ' : st.day === shiftDay(today(), -1) ? 'Gestern, ' : ''}${st.day.split('-').reverse().join('.')}</span><input type="date" id="lbday" value="${st.day}" min="${BOARDS_SINCE}" max="${today()}" aria-label="Datum wählen"></label>
+      <button data-d="1" aria-label="Tag danach" ${st.day >= today() ? 'disabled' : ''}><svg><use href="#i-go"/></svg></button></div>` : '';
+  const sub = st.cat === 'world' ? (st.world < 0 ? 'Gesamtpunkte aus allen Welten' : `Welt ${st.world + 1} · ${WORLDS[st.world].name}`) : st.cat === 'daily' ? 'Tippe auf das Datum, um einen Tag zu suchen' : 'Bester Match-Score';
   overlay.className = '';
   overlay.innerHTML = `<div class="panel-screen"><header><button class="hbtn" data-a="back" aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2>Bestenlisten</h2></header>
-    <div class="lbbar"><div class="segs">${tab('world', 'Welten')}${tab('daily', 'Daily')}${tab('mp', 'Multiplayer')}</div><div class="segs">${sc('global', 'Global')}${sc('local', 'Lokal')}</div>${worlds}<div class="lbsub">${sub}</div></div>
+    <div class="lbbar"><div class="segs">${tab('world', 'Welten')}${tab('daily', 'Daily')}${tab('mp', 'Multiplayer')}</div>${filter}<div class="lbsub">${sub}</div></div>
     <div class="scroll"><div class="lblist" id="lblist"><div class="loading">Lade …</div></div></div></div>`;
-  bind({ back: () => titleScreen() });
-  $$('[data-cat]', overlay).forEach((b) => { b.onclick = () => { audio.sfx.click(); st.cat = b.dataset.cat; leaderboards(); }; });
-  $$('[data-scope]', overlay).forEach((b) => { b.onclick = () => { audio.sfx.click(); st.scope = b.dataset.scope; leaderboards(); }; });
-  $$('[data-w]', overlay).forEach((b) => { b.onclick = () => { audio.sfx.click(); st.world = +b.dataset.w; leaderboards(); }; });
-  let rows = null;
-  if (st.scope === 'local') {
-    rows = st.cat === 'world' ? (P.local.worlds[st.world] || []) : st.cat === 'daily' ? (P.local.daily[today()] || []) : P.local.mp.map((e) => ({ n: e.n, s: e.s, x: `Platz ${e.place}/${e.players} · ${String(e.d).split('-').reverse().join('.')}` }));
-  } else {
-    const key = st.cat === 'world' ? `w${st.world + 1}` : st.cat === 'daily' ? today() : 'best';
-    rows = await net.topScores(st.cat, key, 50);
-    if (rows) rows = rows.map((r) => ({ ...r, me: r.uid === net.myUid(), x: st.cat === 'mp' && r.w ? `${r.w} Siege` : '' }));
+  bind({ back: () => { lbRun++; titleScreen(); } });
+  const chips = $('.chips', overlay); if (chips) chips.scrollLeft = scroll;
+  $$('[data-cat]', overlay).forEach((b) => { b.onclick = () => go(() => { st.cat = b.dataset.cat; }); });
+  $$('[data-w]', overlay).forEach((b) => { b.onclick = () => go(() => { st.world = +b.dataset.w; }); });
+  $$('[data-d]', overlay).forEach((b) => { b.onclick = () => go(() => { st.day = shiftDay(st.day, +b.dataset.d); }); });
+  const inp = $('#lbday');
+  if (inp) {
+    inp.onclick = () => { try { inp.showPicker(); } catch { /* opens by itself */ } };
+    inp.onchange = () => { const v = inp.value; if (v) go(() => { st.day = v > today() ? today() : v < BOARDS_SINCE ? BOARDS_SINCE : v; }); };
   }
+  await syncWorlds();
+  const rows = st.cat === 'world' ? await (st.world < 0 ? net.totalScores(WORLDS.length) : net.topScores('world', `w${st.world + 1}`)) : await net.topScores(st.cat, st.cat === 'daily' ? st.day : 'best');
   const list = $('#lblist');
-  if (!list) return;
-  if (rows === null) { list.innerHTML = '<div class="loading">Keine Verbindung. Globale Bestenlisten brauchen Internet.</div>'; return; }
-  if (!rows.length) { list.innerHTML = `<div class="loading">Noch keine Einträge${st.cat === 'daily' ? ' für heute' : ''}. Sei der Erste!</div>`; return; }
-  list.innerHTML = rows.map((r, i) => `<div class="lbrow${r.me || (st.scope === 'local' && r.n === P.name) ? ' me' : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${esc(r.n)}${r.x ? `<small>${esc(r.x)}</small>` : ''}</span><b>${fmt(r.s)}</b></div>`).join('');
+  if (!list || run !== lbRun) return;
+  if (rows === null) { list.innerHTML = '<div class="loading">Keine Verbindung. Die Bestenlisten brauchen Internet.</div>'; return; }
+  if (!rows.length) {
+    list.innerHTML = `<div class="loading">${st.cat !== 'daily' ? 'Noch keine Einträge. Sei der Erste!' : st.day === today() ? 'Heute hat noch niemand gespielt.' : 'An diesem Tag hat niemand gespielt.'}</div>`;
+    return;
+  }
+  const extra = (r) => (st.cat === 'mp' && r.w ? `${r.w} ${r.w === 1 ? 'Sieg' : 'Siege'}` : r.worlds ? `${r.worlds} ${r.worlds === 1 ? 'Welt' : 'Welten'}` : '');
+  list.innerHTML = rows.map((r, i) => `<div class="lbrow${r.uid === net.myUid() ? ' me' : ''}${i < 3 ? ` t${i + 1}` : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${esc(r.n)}${extra(r) ? `<small>${extra(r)}</small>` : ''}</span><b>${fmt(r.s)}</b></div>`).join('');
 }
 
 // ---------------------------------------------------------------- PWA
@@ -445,7 +451,7 @@ applySettings();
 fx.resizeFx();
 applyTheme('home');
 MP.setup({ applyTheme, titleScreen, ensureName, recordStats });
-net.init();
+net.init().then(syncWorlds);
 const lobbyParam = new URLSearchParams(location.search).get('lobby');
 if (lobbyParam) {
   const q = new URLSearchParams(location.search); q.delete('lobby');

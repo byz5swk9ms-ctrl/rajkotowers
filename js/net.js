@@ -1,5 +1,6 @@
 // Firebase wrapper: anonymous login, server time, leaderboards and multiplayer lobbies.
 import { firebaseConfig } from './firebase-config.js';
+import * as M from './match.js';
 
 let fb = null, db = null, auth = null, uid = null, offset = 0, readyP = null;
 const EMU = new URLSearchParams(location.search).has('emu');
@@ -40,7 +41,6 @@ export const remove = (p) => fb.remove(R(p));
 export const watch = (p, cb) => fb.onValue(R(p), (s) => cb(s.val())); // returns unsubscribe
 // not applied locally first: a refused transaction must never flash on screen
 export const tx = (p, fn) => fb.runTransaction(R(p), fn, { applyLocally: false });
-export const onDisconnectSet = (p, v) => fb.onDisconnect(R(p)).set(v);
 export const ts = () => fb.serverTimestamp();
 
 // ---------------------------------------------------------------- leaderboards
@@ -66,6 +66,18 @@ export async function topScores(cat, key, limit = 50) {
     return out.reverse();
   } catch (e) { console.warn(e); return null; }
 }
+// All worlds added up per player. Built from the lists of the single worlds, so everybody's earlier points count.
+export async function totalScores(worlds) {
+  const lists = await Promise.all([...Array(worlds)].map((_, i) => topScores('world', `w${i + 1}`, 200)));
+  if (lists.every((l) => l === null)) return null;
+  const by = {};
+  lists.forEach((l) => (l || []).forEach((e) => {
+    const p = by[e.uid] = by[e.uid] || { uid: e.uid, n: e.n, t: 0, s: 0, worlds: 0 };
+    p.s += e.s; p.worlds++;
+    if (e.t > p.t) { p.t = e.t; p.n = e.n; }
+  }));
+  return Object.values(by).sort((a, b) => b.s - a.s);
+}
 export async function renameEverywhere(name) {
   // keep the shown name in sync for existing global entries (best effort)
   if (!(await init())) return;
@@ -86,23 +98,57 @@ export async function createLobby(title, name) {
     return { title, created: now, touched: now, status: 'lobby', round: 0, players: { [uid]: { n: name, ready: false, joined: now, on: true, total: 0, out: 0 } } };
   }); } catch (e) { console.warn(e); return { error: 'offline' }; }
   if (!res.committed) return { error: 'taken' };
+  register(key, title, now);
   return { key };
 }
 
-export async function joinLobby(key, name) {
+// title: only known from the list of lobbies, then a lobby that was deleted meanwhile is simply opened again
+export async function joinLobby(key, name, title = null) {
   if (!(await init())) return { error: 'offline' };
   try {
-    const l = await get(`lobbies/${key}`);
-    if (!l) return { error: 'missing' };
-    const me = l.players && l.players[uid];
-    if (!me) {
-      if (l.status !== 'lobby') return { error: 'running' };
-      if (Object.keys(l.players || {}).length >= 10) return { error: 'full' };
-      await set(`lobbies/${key}/players/${uid}`, { n: name, ready: false, joined: serverNow(), on: true, total: 0, out: 0 });
-    } else await update(`lobbies/${key}/players/${uid}`, { on: true, left: null, n: name });
-    await update(`lobbies/${key}`, { touched: serverNow() });
+    if (!(await get(`lobbies/${key}`))) return title ? createLobby(title, name) : { error: 'missing' };
+    let error = null, found = null;
+    const now = serverNow();
+    await tx(`lobbies/${key}`, (cur) => {
+      if (!cur) return cur;
+      const r = M.enterable(cur, uid, now), l = r.l;
+      error = r.error; found = l;
+      if (error) return undefined;
+      const old = l.players && l.players[uid];
+      l.players = { ...l.players, [uid]: old ? { ...old, on: true, left: null, offAt: null, n: name } : { n: name, ready: false, joined: now, on: true, total: 0, out: 0 } };
+      l.touched = l.status === 'lobby' ? now : l.touched || now;
+      return l;
+    });
+    if (error) return { error };
+    if (!found) return { error: 'missing' };
+    register(key, found.title, found.created || now);
     return { key };
   } catch (e) { console.warn(e); return { error: 'offline' }; }
+}
+
+// The newest lobbies, for joining with one tap: lobbies/_index = { list: { key: { title, t: created } } }.
+// No lobby name can collide with it, lobbyKey() never contains "_". title and status are required by the database rules.
+const INDEX = 'lobbies/_index', INDEX_MAX = 8;
+function register(key, title, t) {
+  tx(INDEX, (cur) => {
+    const list = { ...(cur && cur.list) };
+    if (list[key] && list[key].t >= t) return undefined;
+    list[key] = { title, t };
+    return { title: 'index', status: 'index', list: Object.fromEntries(Object.entries(list).sort((a, b) => b[1].t - a[1].t).slice(0, INDEX_MAX)) };
+  }).catch((e) => console.warn(e));
+}
+// The lobby created last. If a match is running there, the next one that can really be entered.
+export async function latestLobby() {
+  if (!(await init())) return null;
+  try {
+    const list = Object.entries((await get(`${INDEX}/list`)) || {}).sort((a, b) => b[1].t - a[1].t);
+    for (const [key, { title }] of list) {
+      const cur = await get(`lobbies/${key}`);
+      const { l, error } = cur ? M.enterable(cur, uid, serverNow()) : { l: null, error: null };
+      if (!error) return { key, title, names: M.entries(l).filter((p) => p.on && !p.left && p.uid !== uid).map((p) => p.n) };
+    }
+  } catch (e) { console.warn(e); }
+  return null;
 }
 
 // Keeps players/<uid>/on correct for as long as we are in the lobby, also after connection losses:
@@ -112,7 +158,7 @@ export function keepPresence(key, onChange) {
   return watch('.info/connected', (up) => {
     onChange(!!up);
     if (!up) return;
-    onDisconnectSet(`${p}/on`, false).then(() => update(p, { on: true })).catch(() => {});
+    fb.onDisconnect(R(p)).update({ on: false, offAt: ts() }).then(() => update(p, { on: true, offAt: null })).catch(() => {});
   });
 }
 // After the phone was locked or the app was in the background, the old connection is often dead without anyone noticing.
@@ -123,17 +169,18 @@ export async function leaveLobby(key) {
   if (!uid || !key) return;
   try {
     const p = `lobbies/${key}/players/${uid}`;
-    await fb.onDisconnect(R(`${p}/on`)).cancel();
+    await fb.onDisconnect(R(p)).cancel();
     const l = await get(`lobbies/${key}`);
     if (!l || !l.players) return;
     const others = Object.entries(l.players).filter(([u, x]) => u !== uid && !x.left);
-    if (!others.length) await remove(`lobbies/${key}`);
-    else if (l.status === 'lobby') await remove(p);
+    // the lobby itself stays, also when it is empty
+    if (l.status === 'lobby') await remove(p);
+    else if (!others.length) await tx(`lobbies/${key}`, (cur) => (cur ? { ...M.toLobby(cur, serverNow()), players: null } : cur));
     else await update(p, { on: false, left: true });
   } catch (e) { console.warn(e); }
 }
 
-// The latest reaction is stored at its sender: players/<uid>/emo = { e: emoji, t: time, q: id of a phrase (speech bubble only) }
+// The latest reaction is stored at its sender: players/<uid>/emo = { e: emoji, t: time, q: id of a phrase, x: own text (speech bubbles only) }
 export function sendReaction(key, r) {
   if (uid) update(`lobbies/${key}/players/${uid}`, { emo: { ...r, t: serverNow() } }).catch(() => {});
 }

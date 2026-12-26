@@ -15,6 +15,7 @@ const DEFAULTS = () => ({
   },
   daily: {},                 // 'YYYY-MM-DD' -> best score
   local: { worlds: {}, daily: {}, mp: [] }, // device leaderboards
+  synced: {},                // world -> total and name that the leaderboard already has
   current: null, seenHowto: false, mpLobby: null, mpSeen: 0,
 });
 

@@ -19,7 +19,7 @@ function match(n, hook = () => {}) {
     const step = M.dueStep(l, now);
     assert.ok(step, `stuck in ${l.status} ${l.round}`);
     const next = M.advance(structuredClone(l), step, now, { round: l.round, seeds });
-    if (step === 'next' && next.status === 'round') assert.equal(next.start - (l.next - M.RESULTS_MS), 10000, '10 s between two rounds');
+    if (step === 'next' && next.status === 'round') assert.equal(next.start - (l.next - 10000), 13000, 'ten seconds of standings, then 3-2-1');
     l = next; assert.equal(l.emo, null);
     if (l.status === 'round') log.push(M.stillIn(l).length);
   }
@@ -32,9 +32,40 @@ for (let n = 2; n <= 10; n++) {
   for (let r = 1; r < 10; r++) assert.equal(log[r - 1] - log[r], M.elimAfter(n, r), `n=${n} r=${r}`);
   assert.equal(M.ranked(l)[0].uid, 'u' + (n - 1));
 }
-{ // everybody else leaves: the match ends right after the round
-  const { l, log } = match(2, (x) => { if (x.round === 2) x.players.u1.left = true; });
-  assert.equal(log.length, 2); assert.equal(M.ranked(l)[0].uid, 'u0');
+{ // everybody else leaves: the match waits for an answer, then goes on alone or stops with the win
+  const start = () => { const l = M.advance(lobby(3), 'start', 0, { seeds }); l.round = 4; l.players.u0.rs = { r1: 50, r2: 0, r3: 0 }; l.players.u1.rs = { r1: 900 }; l.players.u2.rs = { r1: 10 }; return l; };
+  let l = start();
+  l.players.u1.left = true; assert.equal(M.soleUid(l), null); assert.equal(M.needsAsk(l), false);
+  l.players.u2.left = true; assert.equal(M.soleUid(l), 'u0'); assert.equal(M.needsAsk(l), true);
+  assert.equal(M.dueStep(l, 1e9), null, 'stands still'); assert.equal(M.dueStep(l, 1e9, (u) => u === 'u0'), 'settle', 'but not for a phone that is gone');
+  const go = M.advance(structuredClone(l), 'solo', 5000, { round: 4, start: 1234 });
+  assert.equal(go.start, 1234); assert.equal(M.needsAsk(go), false); assert.equal(M.dueStep(go, 5000), null);
+  go.players.u0.rs.r4 = 7; const st = M.advance(go, 'settle', 6000, { round: 4 });
+  assert.equal(st.status, 'results'); assert.equal(st.players.u0.out, 0); assert.equal(st.players.u1.total, 900); assert.equal(M.ranked(st).length, 3, 'leavers stay in the standings'); assert.equal(M.ranked(st)[0].uid, 'u0');
+  assert.equal(M.needsAsk(st), false); assert.equal(M.isOver(st), false);
+  assert.equal(M.advance(structuredClone(l), 'finish', 1, { round: 4, uid: 'u1', score: 3 }), undefined, 'only the last player');
+  const fin = M.advance(structuredClone(l), 'finish', 1, { round: 4, uid: 'u0', score: 33 });
+  assert.equal(fin.status, 'done'); assert.equal(fin.players.u0.total, 83, 'the current score counts'); assert.equal(M.ranked(fin)[0].uid, 'u0');
+  const lob = M.advance(structuredClone(fin), 'again', 9, { round: 4 });
+  assert.deepEqual(Object.keys(lob.players), ['u0']); assert.deepEqual(lob.last.ps.u0, { s: 83, place: 1 }); assert.equal(lob.last.ps.u1.place > 1, true);
+}
+{ // the finalist stops after round 9 or in round 10
+  let f; match(4, (x) => { if (x.status === 'results' && x.round === 9) f = structuredClone(x); });
+  assert.equal(M.soleUid(f), 'u3'); assert.equal(M.needsAsk(f), false); const t = f.players.u3.total;
+  assert.equal(M.advance(structuredClone(f), 'finish', 1, { round: 9, uid: 'u3' }).players.u3.total, t);
+  const r10 = M.advance(structuredClone(f), 'next', 1, { round: 9 }); assert.equal(r10.round, 10); assert.equal(M.needsAsk(r10), false);
+  assert.equal(M.advance(r10, 'finish', 1, { round: 10, uid: 'u3', score: 5 }).players.u3.total, t + 5);
+}
+{ // lobbies can be entered again when everybody is gone
+  const run = M.advance(lobby(3), 'start', 0, { seeds }), M1 = 60e3;
+  assert.equal(M.enterable(run, 'x', M1).error, 'running'); assert.equal(M.enterable(run, 'u0', M1).error, null);
+  Object.values(run.players).forEach((p) => { p.on = false; });
+  assert.equal(M.enterable(run, 'x', M1).error, 'running'); assert.equal(M.enterable(run, 'x', 4 * M1).l.status, 'lobby');
+  assert.equal(M.enterable(run, 'u0', 4 * M1).l.status, 'round', 'coming back into the own match'); assert.equal(M.enterable(run, 'u0', 11 * M1).l.status, 'lobby');
+  const w = lobby(10); assert.equal(M.enterable(w, 'x', 1).error, 'full');
+  Object.values(w.players).forEach((p) => { p.on = false; p.offAt = 0; }); w.players.u3.on = true;
+  assert.deepEqual(Object.keys(M.enterable(w, 'x', 6 * M1).l.players), ['u3']);
+  assert.equal(M.enterable({ title: 't', status: 'lobby' }, 'x', 1).error, null, 'an empty lobby');
 }
 { // one of five leaves: still exactly one player in round 10
   const { log } = match(5, (x) => { if (x.round === 4) x.players.u4.left = true; });
@@ -49,7 +80,8 @@ for (let n = 2; n <= 10; n++) {
   assert.equal(l.players.u2.total, 42);
   assert.equal(M.advance(structuredClone(l), 'settle', 10, { round: 1 }), undefined);
   l.players.u0.rd = 1; assert.equal(M.dueStep(l, 11), null);
-  l.players.u1.rd = 1; l.players.u2.on = false; assert.equal(M.dueStep(l, 11), 'next');
+  l.players.u1.rd = 1; l.players.u2.on = false;
+  assert.equal(M.dueStep(l, 11), null, 'offline for a moment is not "ready"'); assert.equal(M.dueStep(l, 11, (u) => u === 'u2'), 'next');
   l = M.advance(l, 'next', 11, { round: 1 });
   assert.equal(l.round, 2); assert.equal(l.start, 11 + M.COUNTDOWN_MS);
 }

@@ -137,6 +137,8 @@ export const sfx = {
   },
   lose() { if (!on()) return; roll([4, 2, 0, -5], { vol: 0.13, dur: 1.2 }, 0.22); pad(-12, { vol: 0.05, dur: 2, when: 0.6 }); },
   deal() { if (!on()) return; for (let i = 0; i < 9; i++) paper(0.06, { vol: 0.09, freq: 560 + (i % 3) * 90, when: i * 0.08 }); },
+  stone(i) { if (!on()) return; paper(0.26, { vol: 0.34, freq: 170, attack: 0.004 }); pluck(-19, { vol: 0.16, dur: 0.5 }); comboSound(i + 1); }, // a block of the winner's tower lands
+  crown() { if (!on()) return; paper(0.7, { vol: 0.4, freq: 150, attack: 0.004 }); [-24, -17, -12].forEach((s) => pluck(s, { vol: 0.16, dur: 1.6 })); },
   fanfare() {
     if (!on()) return;
     [[0, 0], [4, .18], [7, .36], [12, .56], [9, .86], [12, 1.04], [14, 1.24], [12, 1.6], [7, 1.82], [9, 2], [12, 2.24]].forEach(([s, when]) => { pluck(s, { vol: 0.17, dur: 1.5, when }); pluck(s - 12, { vol: 0.08, dur: 1.3, when: when + 0.01 }); });

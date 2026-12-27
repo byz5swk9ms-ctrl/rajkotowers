@@ -12,7 +12,7 @@ import * as net from './net.js';
 import * as MP from './mp.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '4.1.0';
+export const VERSION = '5.0.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -22,7 +22,7 @@ const starNeeds = (n) => (n <= LEVELS.length ? [LEVELS[n - 1][1], LEVELS[n - 1][
 export const worldOf = (n) => Math.floor((n - 1) / 10) % WORLDS.length;
 const roundOf = (n) => ((n - 1) % 10) + 1;
 let curWorld = -1;
-// w: 0..19 for a world, 'home' for the start screen and all menus
+// w: 0..29 for a world, 'home' for the start screen and all menus
 export function applyTheme(w) {
   const W = applyWorld(w);
   const meta = document.querySelector('meta[name=theme-color]');
@@ -316,7 +316,7 @@ const HOWTO = [
    <p>• Bonus fürs Abschließen: 125.000 bis 600.000<br>• <b>100.000</b> für jede Karte, die im Stapel übrig bleibt<br>• Restzeit wird in Punkte umgewandelt<br>• Jeder befreite Turm gibt Extra-Punkte</p>`,
   `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück. Geht nichts mehr, darfst du den letzten Zug gratis zurücknehmen.</p>
    <p>Du startest mit 3 von jeder Sorte. Neue sind selten: In je 10 Leveln sind 2 bis 3 zufällige Helfer versteckt. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
-   <h4>Welten</h4><p>20 Welten mit je 10 Leveln, von Sonnenaufgang bis zur Schwarzen Sonne. Jedes Level ist garantiert lösbar.</p>
+   <h4>Welten</h4><p>30 Welten mit je 10 Leveln, von Sonnenaufgang bis zum Drachenhort. Jedes Level ist garantiert lösbar.</p>
    <h4>Multiplayer & Daily</h4><p>Dort gibt es keine Hilfen: alle spielen die gleichen Karten, nur Können zählt.</p>`,
 ];
 function howto(page = 0, first = false, back = null) {

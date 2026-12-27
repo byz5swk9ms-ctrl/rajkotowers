@@ -22,6 +22,8 @@ const PAL = {
   snow: ['#ffffff', '#d8f4ff', '#b8ffe8'], frost: ['#ffffff', '#e2f6ff', '#bfe6ff'], bubbles: ['#ffffff', '#d2fffa'], pollen: ['#f6ffb0', '#fff27a', '#ffffff'],
   amber: ['#f0b13a', '#e59a2a', '#f7c95a', '#d9861f'], sparks: ['#ffd9a0', '#ffb060', '#fff2d8'], shards: ['#ff8a90', '#ff5a6a', '#ffc8b8'],
   roses: ['#c02458', '#e8507e', '#8a1240'], stars: ['#ffffff', '#cfc4ff', '#ffe0b8'], ash: ['#ff8a4a', '#ffc090', '#b0544a'],
+  lanterns: ['#ffb65a', '#ff9a3c', '#ffd88a'], spores: ['#8ff8f0', '#f58ae8', '#c0a8ff'], feathers: ['#ffffff', '#fff6dc', '#e2ecff'], sunpetals: ['#ffc21a', '#ffd84a', '#f0a010'],
+  fireflies: ['#ffd36a', '#ffb84a', '#c8ff9a'], neon: ['#4af0ff', '#ff5ac8', '#a06aff'], hoard: ['#ffd46a', '#ffb03c', '#b8f04a'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 function add(p) { if (parts.length < MAX) parts.push(p); }
@@ -30,14 +32,19 @@ function spawnAmbient(dt) {
   if (!ambientOn) return;
   const c = PAL[kind] || PAL.sparkle;
   const rate = { rain: 40, embers: 9, petals: 4, leaves: 3, wisps: 2, dust: 5, motes: 4, sparkle: 5, void: 5,
-    snow: 9, frost: 7, bubbles: 4, pollen: 5, amber: 3, sparks: 6, shards: 4, roses: 3, stars: 6, ash: 5 }[kind] || 4;
+    snow: 9, frost: 7, bubbles: 4, pollen: 5, amber: 3, sparks: 6, shards: 4, roses: 3, stars: 6, ash: 5,
+    lanterns: 1.6, spores: 4, feathers: 2.5, sunpetals: 3, fireflies: 3, neon: 7, hoard: 5 }[kind] || 4;
   if (Math.random() > rate * dt) return;
   const base = { life: 0, amb: 1, c: pick(c) };
   switch (kind) {
     case 'rain': add({ ...base, x: Math.random() * W * 1.2, y: -20, vx: -60, vy: 700 + Math.random() * 200, max: 1.4, line: 14, r: 1 }); break;
     case 'embers': add({ ...base, x: Math.random() * W, y: H + 5, vx: (Math.random() - .5) * 15, vy: -30 - Math.random() * 45, max: 5 + Math.random() * 4, r: 1 + Math.random() * 1.8, wob: Math.random() * 6 }); break;
-    case 'petals': case 'leaves': case 'amber': case 'roses':
-      add({ ...base, x: Math.random() * W, y: -10, vx: 15 + Math.random() * 25, vy: 25 + Math.random() * 25, max: 12, r: kind === 'petals' ? 3.5 : kind === 'roses' ? 5 : 4.5, wob: Math.random() * 6, rot: Math.random() * 6, leaf: 1 }); break;
+    case 'petals': case 'leaves': case 'amber': case 'roses': case 'feathers': case 'sunpetals':
+      add({ ...base, x: Math.random() * W, y: -10, vx: 15 + Math.random() * 25, vy: 25 + Math.random() * 25, max: 12, r: kind === 'petals' ? 3.5 : kind === 'roses' || kind === 'feathers' ? 5 : 4.5, wob: Math.random() * 6, rot: Math.random() * 6, leaf: 1 }); break;
+    case 'lanterns': add({ ...base, x: Math.random() * W, y: H * (.5 + Math.random() * .55), vx: 3 + Math.random() * 8, vy: -14 - Math.random() * 14, max: 10 + Math.random() * 6, r: 2.4 + Math.random() * 2.4, wob: Math.random() * 6, glow: 1 }); break;
+    case 'spores': case 'fireflies': add({ ...base, x: Math.random() * W, y: H * (.35 + Math.random() * .65), vx: (Math.random() - .5) * 18, vy: -6 - Math.random() * 10, max: 5 + Math.random() * 4, r: 1.4 + Math.random() * 1.8, wob: Math.random() * 6, glow: 1, tw: kind === 'fireflies' ? 1 : 0 }); break;
+    case 'neon': add({ ...base, x: Math.random() * W, y: H + 20, vx: 0, vy: -90 - Math.random() * 150, max: 3 + Math.random() * 3, r: 1.5, trail: 1 }); break;
+    case 'hoard': add({ ...base, x: Math.random() * W, y: H * (.72 + Math.random() * .3), vx: (Math.random() - .5) * 10, vy: -12 - Math.random() * 26, max: 4 + Math.random() * 4, r: .8 + Math.random() * 1.6, wob: Math.random() * 6, tw: 1, glow: Math.random() < .25 ? 1 : 0 }); break;
     case 'wisps': add({ ...base, x: Math.random() * W, y: H * (.4 + Math.random() * .6), vx: (Math.random() - .5) * 20, vy: -6 - Math.random() * 8, max: 6 + Math.random() * 4, r: 3 + Math.random() * 3, wob: Math.random() * 6, glow: 1 }); break;
     case 'dust': add({ ...base, x: -10, y: H * (.3 + Math.random() * .7), vx: 30 + Math.random() * 40, vy: -4 + Math.random() * 8, max: 8, r: .8 + Math.random() * 1.4 }); break;
     case 'void': add({ ...base, x: Math.random() * W, y: Math.random() * H, vx: 0, vy: -8 - Math.random() * 10, max: 4 + Math.random() * 3, r: .8 + Math.random() * 1.6, tw: 1, glow: Math.random() < .3 ? 1 : 0 }); break;

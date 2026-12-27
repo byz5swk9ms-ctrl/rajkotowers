@@ -10,10 +10,11 @@ import { P, save, today, localMp } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
 import * as M from './match.js';
+import { victory } from './victory.js';
 import qrcode from './vendor/qrcode.js';
 
 const { ROUNDS, sumRs, rsOf } = M;
-const EMOJIS = ['😂', '😮', '😎', '😭', '😡', '🖕'];
+const EMOJIS = ['😂', '🇮🇱', '😎', '😭', '😡', '🖕'];
 // speech bubbles: the id travels, own texts are sent as they are (max. SAY_MAX characters)
 const PHRASES = {
   danke: 'Danke', noob: 'Noob', loser: 'Loser', gg: 'Gut gespielt', king: 'Ich bin der King', masn: 'Masn',
@@ -25,12 +26,13 @@ const SETTLE_DELAY = 1200;   // lets the last player see the end of the round
 const TAP_GUARD = 700;       // a tap meant for the screen before must not press "ready"
 const BACKUP_DELAY = 1800;   // if the host's phone sleeps, the next player moves the match on
 let H = null;                // hooks from main.js
-const fresh = () => ({ key: null, l: null, unsub: [], playing: '', screen: '', view: '', menu: false, stateKey: '', due: '', dueAt: 0, driving: 0, offAt: {}, emoSeen: null, lastEmo: 0, lastRes: null, downAt: 0, watch: null, table: null, shownAt: 0, draft: '', toLobby: false, opened: '' });
+const fresh = () => ({ key: null, l: null, unsub: [], playing: '', screen: '', view: '', menu: false, stateKey: '', due: '', dueAt: 0, driving: 0, offAt: {}, emoSeen: null, lastEmo: 0, downAt: 0, watch: null, table: null, shownAt: 0, draft: '', toLobby: false, opened: '' });
 let S = fresh();
 
 export function setup(hooks) { H = hooks; }
 export function debugState() { return S.l ? `${S.screen}-${S.l.round}` : ''; }
 export const active = () => !!S.key;
+export const testSay = (n, text) => showSay({ n, uid: '' }, text);
 
 // ---------------------------------------------------------------- helpers
 const uidMe = () => net.myUid();
@@ -386,9 +388,11 @@ function readEmojis() {
     if (!first && Math.abs(net.serverNow() - p.emo.t) < 8000) showEmoji(p);
   });
 }
+const cardsOnScreen = () => mpRunning() || !!S.table;
 function showEmoji(p) {
-  if (Object.hasOwn(PHRASES, p.emo.q)) return showPhrase(p, PHRASES[p.emo.q]);
-  if (typeof p.emo.x === 'string' && p.emo.x.trim()) return showPhrase(p, p.emo.x.slice(0, SAY_MAX));
+  if (Object.hasOwn(PHRASES, p.emo.q)) return showSay(p, PHRASES[p.emo.q]);
+  if (typeof p.emo.x === 'string' && p.emo.x.trim()) return showSay(p, p.emo.x.slice(0, SAY_MAX));
+  if (cardsOnScreen()) return showSay(p, p.emo.e, 'emo');
   const el = document.createElement('div');
   el.className = 'emobubble';
   el.style.left = (12 + Math.random() * 70) + '%';
@@ -397,19 +401,28 @@ function showEmoji(p) {
   setTimeout(() => el.remove(), 2600);
 }
 
-const LANES = [null, null, null];
-function showPhrase(p, text) {
-  const playing = mpRunning() || !!S.table; // cards on screen: only one small bubble at the bottom, never on top of them
-  let k = playing ? 0 : LANES.findIndex((x) => !x || !x.isConnected);
-  if (k < 0) k = LANES.reduce((a, x, i) => (x.dataset.t < LANES[a].dataset.t ? i : a), 0);
-  if (LANES[k]) LANES[k].remove();
-  const el = LANES[k] = document.createElement('div');
-  el.className = `say${playing ? ' small' : ''}${p.uid === uidMe() ? ' me' : ''}`;
-  const ms = 3400 + Math.max(0, text.length - 20) * 50;
-  if (text.length > 24) el.classList.add('long');
-  el.dataset.t = Date.now(); el.style.setProperty('--lane', k); el.style.animationDuration = ms + 'ms';
+// Messages always appear at the very top, two at most. During a round they are small and use the free space between
+// the time bar and the towers, so that no card is ever covered. Without that space (small or landscape screens) they
+// lie on the level and points, never on the time.
+const SAYS = 2;
+function placeSays() {
+  let box = $('#says');
+  if (!box) { box = document.createElement('div'); box.id = 'says'; document.body.appendChild(box); }
+  const G = B.T.G, game = cardsOnScreen() && G;
+  const st = $('#stage').getBoundingClientRect(), room = game ? G.tabY - G.top - 6 : 0, bar = game && room < 62;
+  box.className = bar ? 'game bar' : game ? 'game' : '';
+  box.style.cssText = !game ? '' : bar ? `top:${st.top + 4}px;left:${st.left + 8}px;width:${$('.htime').getBoundingClientRect().left - st.left - 16}px;height:${G.hud - 8}px`
+    : `top:${st.top + G.top + 2}px;left:${st.left + 8}px;width:${(G.side ? G.ctrlW : G.W) - 16}px;height:${room}px`;
+  return box;
+}
+function showSay(p, text, cls = '') {
+  const box = placeSays(), el = document.createElement('div'), ms = 3600 + Math.max(0, text.length - 20) * 50;
+  el.className = `say ${cls}${p.uid === uidMe() ? ' me' : ''}${text.length > 24 ? ' long' : ''}`;
   el.innerHTML = `<small>${esc(p.n)}</small><b>${esc(text)}</b>`;
-  document.body.appendChild(el);
+  el.style.animationDuration = ms + 'ms';
+  box.appendChild(el);
+  while (box.children.length > SAYS) box.firstChild.remove();
+  if (box.classList.contains('game') && box.children.length > 1 && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)) box.firstChild.remove();
   setTimeout(() => el.remove(), ms);
 }
 
@@ -452,13 +465,13 @@ function startMpRound() {
       save();
       res.won ? audio.sfx.win() : audio.sfx.lose();
       if (res.won && P.settings.fx) fx.burst(innerWidth / 2, innerHeight / 2, 40, 1.2);
-      S.lastRes = { k: S.playing, res, misses: B.T.game.misses, penalties: B.T.game.penalties, bestStreak: B.T.game.bestStreak };
       S.menu = false; S.view = '';
       const k = S.playing;
       S.hold = Date.now() + (res.won ? 900 : 400);
       setTimeout(() => { if (S.l && S.playing === k) render(); }, res.won ? 920 : 420);
     },
   }, saved);
+  placeSays();
   updateRank();
 }
 function liveRanking() {
@@ -492,15 +505,10 @@ const logOf = (l, p) => (p.live && p.live.r === l.round && typeof p.live.m === '
 // who can be watched: in a round everybody still playing, in the standings everybody who plays the next round
 const watchable = (l) => M.stillIn(l).filter((p) => p.uid !== uidMe() && !p.left && (l.status !== 'round' || canPlay(l, p)));
 
-function pickHTML(l, title) {
-  const list = watchable(l);
-  if (!list.length || (l.status === 'results' && M.isOver(l))) return '';
-  return `<div class="pick"><b>${title}</b><div class="pickrow">${list.map((p) => `<button data-watch="${esc(p.uid)}" class="${S.watch === p.uid ? 'on' : ''}"><svg><use href="#i-eye"/></svg>${esc(p.n)}</button>`).join('')}</div></div>`;
-}
-// one listener on the container: its buttons are replaced when the list changes
-function bindPick() {
-  const el = $('[data-p="pick"]'); if (!el || el.onclick) return;
-  el.onclick = (e) => {
+// in the standings: a tap on a player, one listener for the whole list
+function bindPick(box) {
+  if (box.onclick) return;
+  box.onclick = (e) => {
     const b = e.target.closest('[data-watch]'); if (!b) return;
     audio.unlockAudio(); audio.sfx.click();
     S.watch = S.l.status !== 'round' && S.watch === b.dataset.watch ? null : b.dataset.watch;
@@ -577,81 +585,61 @@ function updateWatchBar() {
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 
-// ---------------------------------------------------------------- parts of the screens between the rounds
-// rounds 1 to 10 as a strip: done, now, and where somebody has to go
-function stripHTML(l) {
-  const plan = M.elimPlan(l), gone = {};
-  players().forEach((p) => { if (p.out) gone[p.out] = (gone[p.out] || 0) + 1; });
-  return [...Array(ROUNDS)].map((_, i) => {
-    const r = i + 1, n = gone[r] || plan[r];
-    return `<i class="${r < l.round || (r === l.round && l.status === 'results') ? 'done' : r === l.round ? 'now' : ''}${gone[r] ? ' out' : plan[r] ? ' plan' : ''}">${r}${n ? `<em>−${n}</em>` : ''}</i>`;
-  }).join('');
-}
-const backCorner = '<button class="corner" data-a="menu" aria-label="Match-Menü"><svg><use href="#i-exit"/></svg></button>';
-
 // ---------------------------------------------------------------- the standings
 // One screen from the end of my own round until the next one starts. It stays the same element all the time and only
 // its contents change: whoever is typing keeps text, cursor and keyboard while the others finish.
+// From top to bottom: time and round, the players (four always fit, only this list scrolls), ready, reactions, text field.
 function standScreen() {
   const l = S.l, r = l.round, m = me(), uid = uidMe(), live = l.status === 'round', over = !live && M.isOver(l), sole = isSole();
   if (live && S.hold > Date.now()) return; // the end of my own round is still on screen
   S.screen = live ? 'wait' : 'results';
   closeEmoPop();
   const list = standings(l), act = list.filter((p) => !p.out && !p.left);
-  const cut = live ? r : r + 1, outNext = over ? 0 : M.elimNow(l.n0, cut, act.length);
+  const outNext = over ? 0 : M.elimNow(l.n0, live ? r : r + 1, act.length);
   const danger = outNext ? act.slice(-outNext).map((p) => p.uid) : [];
-  const open = live ? act.filter((p) => !p.done) : [], canReady = !live && m.inMatch && !m.out && !(sole && !over);
-  const own = S.lastRes && S.lastRes.k === roundKey() ? S.lastRes.res : null;
+  const open = live ? act.filter((p) => !p.done) : [], playOn = !live && sole && !over, canReady = !live && m.inMatch && !m.out && !playOn, pressed = m.rd === r;
+  const watch = m.out && !over ? watchable(l).map((p) => p.uid) : [];
   const [annCls, ann] = headline(l, live, over, outNext, list);
-  view(`stand-${l.match}`, `${backCorner}<div class="mpcols"><div><h2 class="rh"><span data-p="title"></span><em class="phase" id="phase" data-p="phase"></em></h2>
-    <div class="strip" data-p="strip"></div><div class="ann" id="ann" data-p="ann"></div><div class="board" id="ranks"></div></div>
-    <div><div data-p="pick"></div>${reactRow()}<div data-p="bd"></div></div></div>
-    <div class="nextbar"><div class="ring" id="ring"><b id="nextsec"></b></div><div class="nexttxt" id="nexttxt"><b data-p="nt"></b><small data-p="ns"></small></div>
-      <button class="btn big" id="btn-next" data-a="ready"><span data-p="rdy"></span><small data-p="rc"></small></button>
-      <button class="btn" id="btn-stop" data-a="fin">Match beenden</button></div>`, {}, {
+  const wait = live ? (open.length ? `${open.length < 3 ? esc(names(open.map((p) => p.n))) : `${open.length} Spieler`} ${open.length > 1 ? 'spielen' : 'spielt'} noch` : 'Alle sind fertig')
+    : over ? 'Gleich kommt die Siegerehrung' : M.needsAsk(l) && act[0] ? `${esc(act[0].n)} entscheidet, ob es weitergeht` : `Runde ${r + 1} startet gleich`;
+  view(`stand-${l.match}`, `<div class="stand"><div class="smain">
+      <header><div class="ring" id="ring"><b id="nextsec"></b></div><div class="shead"><h2>Zwischenstand</h2><p data-p="title"></p></div><button class="corner" data-a="menu" aria-label="Match-Menü"><svg><use href="#i-exit"/></svg></button></header>
+      <div class="ann" id="ann" data-p="ann"></div><div class="board" id="ranks"></div></div>
+    <div class="sside"><div class="sgo"><button class="btn" id="btn-next" data-a="ready"><span data-p="rdy"></span><small data-p="rc"></small></button><button class="btn" id="btn-stop" data-a="fin">Match beenden</button></div>${reactRow()}</div></div>`, {
+    title: `Runde ${r} von ${ROUNDS}`,
+    ann,
+    rdy: playOn ? `Runde ${r + 1} spielen` : !canReady ? wait : pressed ? 'Bereit ✓' : over ? 'Weiter' : `Bereit für Runde ${r + 1}`,
+    rc: live || sole ? '' : `${act.filter((p) => p.on && p.rd === r).length} von ${act.length} bereit`,
+  }, {
     ready: () => { if (S.l.status === 'results' && Date.now() - S.shownAt > TAP_GUARD) mine({ rd: S.l.round }); },
     fin: () => { if (Date.now() - S.shownAt > TAP_GUARD) finishMatch(); },
     menu: () => menu(),
   });
-  keepInput(() => {
-    view(`stand-${l.match}`, '', {
-      title: `Runde ${r}<small> von ${ROUNDS}</small>`,
-      phase: live ? 'läuft noch' : over ? 'Endstand' : 'beendet',
-      strip: stripHTML(l),
-      ann,
-      pick: m.out && !over ? pickHTML(l, live ? 'Bei wem möchtest du zuschauen?' : `Bei wem möchtest du in Runde ${r + 1} zuschauen?`) : '',
-      bd: own ? `<details class="mybd"><summary>So kamen deine Punkte zusammen</summary>${bdHTML(own)}</details>` : '',
-      nt: live ? (open.length ? `${open.length < 3 ? esc(names(open.map((p) => p.n))) : `${open.length} Spieler`} ${open.length > 1 ? 'spielen' : 'spielt'} noch` : 'Alle sind fertig')
-        : over ? 'Gleich kommt die Siegerehrung' : M.needsAsk(l) && act[0] ? `${esc(act[0].n)} entscheidet, ob es weitergeht` : `Runde ${r + 1} startet gleich`,
-      ns: live ? 'Der Stand aktualisiert sich live' : readyText(l, act),
-      rc: readyText(l, act),
-      rdy: sole && !over ? `Runde ${r + 1} spielen` : m.rd === r ? 'Bereit ✓' : over ? 'Weiter' : `Bereit für Runde ${r + 1}`,
-    });
-    $('#phase').classList.toggle('live', live);
-    $('#ann').className = `ann ${annCls}`;
-    const next = $('#btn-next'), pressed = m.rd === r, playOn = !live && sole && !over;
-    next.classList.toggle('hidden', !(canReady || playOn));
-    next.classList.toggle('primary', !pressed); next.disabled = pressed;
-    $('#btn-stop').classList.toggle('hidden', !playOn);
-    $('#nexttxt').classList.toggle('hidden', canReady || playOn);
-    syncRanks($('#ranks'), list, { live, danger, cut, r });
-  });
-  bindPick();
+  $('#ann').className = `ann ${annCls}`;
+  const next = $('#btn-next');
+  next.className = `btn${playOn || (canReady && !pressed) ? ' primary' : canReady ? '' : ' wait'}`;
+  next.disabled = !playOn && (!canReady || pressed);
+  $('#btn-stop').classList.toggle('hidden', !playOn);
+  const box = $('#ranks');
+  syncRanks(box, list, { live, danger, r, watch });
+  bindPick(box);
   tickNext();
-  if (!live && S.opened !== roundKey()) { S.opened = roundKey(); if ((l.elim || []).includes(uid)) audio.sfx.lose(); else audio.sfx.open(); }
+  const k = `${roundKey()}:${l.status}`;
+  if (S.opened !== k) { // with many players: my own row is in view
+    S.opened = k;
+    const own = $('.lrow.me', box); if (own) box.scrollTop = Math.max(0, own.offsetTop - box.offsetTop + own.offsetHeight * 1.5 - box.clientHeight);
+    if (!live) { if ((l.elim || []).includes(uid)) audio.sfx.lose(); else audio.sfx.open(); }
+  }
 }
-const readyText = (l, act) => (l.status !== 'results' || M.soleUid(l) ? '' : `${act.filter((p) => p.on && p.rd === l.round).length} von ${act.length} bereit`);
 
-// everybody with the points up to this moment: s = this round, cur = altogether, was = place before this round
+// everybody with the points up to this moment: s = this round, cur = altogether
 function standings(l) {
   const r = l.round, live = l.status === 'round';
   const list = M.ranked(l).map((p) => {
     const gone = p.out && p.out < r, done = rsOf(p, r) !== undefined;
     const s = gone ? null : done ? rsOf(p, r) : (p.live && p.live.r === r ? p.live.s : 0);
-    return { ...p, s, done, cur: sumRs(p, r - 1) + (s || 0), cards: p.live && p.live.r === r ? p.live.c || 0 : 0 };
+    return { ...p, s, done, cur: sumRs(p, r - 1) + (s || 0) };
   });
-  const before = list.filter((p) => !p.out || p.out >= r).sort((a, b) => sumRs(b, r - 1) - sumRs(a, r - 1));
-  before.forEach((p, i) => { p.was = r > 1 ? i + 1 : 0; });
   return live ? list.sort((a, b) => (b.out || 99) - (a.out || 99) || (a.left ? 1 : 0) - (b.left ? 1 : 0) || b.cur - a.cur) : list;
 }
 
@@ -669,41 +657,27 @@ function headline(l, live, over, outNext, list) {
   return ['', next ? `Ausgeschieden wird erst nach Runde ${next}` : `${list.length} Spieler`];
 }
 
-// If something above the text field gets higher or lower while somebody is typing, the field stays where it is.
-function keepInput(change) {
-  const inp = document.activeElement, box = inp && inp.closest && inp.closest('.sayform') && inp.closest('.dlg');
-  const y = box ? inp.getBoundingClientRect().top : 0;
-  change();
-  if (box) box.scrollTop += inp.getBoundingClientRect().top - y;
-}
-
 // The ranking. Every player keeps the same row element: it slides to its new place and the points count up.
-function syncRanks(box, list, { live, danger, cut, r }) {
+function syncRanks(box, list, { live, danger, r, watch }) {
   const old = new Map([...box.children].map((el) => [el.dataset.k, el])), tops = new Map([...old].map(([k, el]) => [k, el.offsetTop]));
-  const l = S.l, elim = l.elim || [], keep = new Set();
-  let at = 0;
-  const put = (k, make) => {
-    let el = old.get(k);
-    if (!el) { el = document.createElement('div'); el.dataset.k = k; make(el); }
-    if (box.children[at] !== el) box.insertBefore(el, box.children[at] || null);
-    at++; keep.add(k);
-    return el;
-  };
+  const elim = S.l.elim || [], keep = new Set();
   const text = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };
-  box.classList.toggle('many', list.length > 5);
+  box.className = `board n${Math.min(5, Math.max(2, list.length))}`;
   list.forEach((p, i) => {
-    if (p.uid === danger[0]) text(put('line', () => {}), `<span>nach Runde ${cut} raus</span>`);
-    const el = put(p.uid, (x) => { x.innerHTML = '<span class="lrk"><b></b><em></em></span><span class="lnm"><b></b><small></small></span><span class="lpt"><b></b><small></small></span><i class="lbar"></i>'; });
-    const [rk, mv, nm, inf, pts, rd] = $$('.lrk b, .lrk em, .lnm b, .lnm small, .lpt b, .lpt small', el), up = p.was && !p.out && !p.left ? p.was - (i + 1) : 0;
-    const playing = live && !p.out && !p.left && !p.done;
-    el.className = `lrow r${i + 1}${p.uid === uidMe() ? ' me' : ''}${p.left ? ' gone' : elim.includes(p.uid) ? ' elim' : p.out ? ' gone' : danger.includes(p.uid) ? ' danger' : ''}${playing ? ' playing' : ''}`;
-    text(rk, String(i + 1)); text(mv, up ? `${up > 0 ? '▲' : '▼'}${Math.abs(up)}` : ''); mv.className = up > 0 ? 'up' : 'down';
+    let el = old.get(p.uid);
+    if (!el) { el = document.createElement('div'); el.dataset.k = p.uid; el.innerHTML = '<span class="lrk"></span><span class="lnm"><b></b><small></small></span><span class="lpt"><b></b><small></small></span>'; }
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    keep.add(p.uid);
+    const [rk, nm, inf, pts, rd] = $$('.lrk, .lnm b, .lnm small, .lpt b, .lpt small', el), look = watch.includes(p.uid);
+    el.className = `lrow r${i + 1}${p.uid === uidMe() ? ' me' : ''}${p.left ? ' gone' : elim.includes(p.uid) ? ' elim' : p.out ? ' gone' : danger.includes(p.uid) ? ' danger' : ''}`;
+    if (look) el.dataset.watch = p.uid; else delete el.dataset.watch;
+    text(rk, String(i + 1));
     text(nm, nameHTML(p));
     text(inf, p.left ? 'hat verlassen' : elim.includes(p.uid) ? 'ausgeschieden' : p.out ? `raus nach Runde ${p.out}` : !p.on ? 'offline'
-      : playing ? `spielt, noch ${28 - p.cards} Karten` : live ? '<i class="okc">fertig ✓</i>' : p.rd === r ? '<i class="okc">bereit ✓</i>' : danger.includes(p.uid) ? 'in Gefahr' : '');
+      : look ? `<i class="eye${S.watch === p.uid ? ' on' : ''}"><svg><use href="#i-eye"/></svg>${S.watch === p.uid ? 'du schaust zu' : 'zuschauen'}</i>`
+        : live ? (p.done ? '<i class="okc">fertig ✓</i>' : 'spielt noch') : p.rd === r ? '<i class="okc">bereit ✓</i>' : '');
     countTo(pts, p.cur);
-    text(rd, p.s === null ? '' : `Runde ${r}: +${fmt(p.s)}`);
-    el.lastElementChild.style.width = playing ? `${Math.round((p.cards / 28) * 100)}%` : '0';
+    text(rd, p.s === null ? '' : `+${fmt(p.s)}`);
   });
   old.forEach((el, k) => { if (!keep.has(k)) el.remove(); });
   if (!P.settings.fast) [...box.children].forEach((el) => {
@@ -723,12 +697,6 @@ function countTo(el, v) {
     if (k < 1) requestAnimationFrame(tick);
   };
   if (from === v) { el._now = v; el.textContent = fmt(v); } else tick(t0);
-}
-function bdHTML(res) {
-  const s = S.lastRes;
-  return `<div class="breakdown"><div><span>Karten & Kombos</span><b>${fmt(res.base)}</b></div>
-    ${res.won ? `<div><span>Runde geschafft</span><b>+${fmt(res.clearBonus)}</b></div><div><span>Restkarten (${res.stockLeft})</span><b>+${fmt(res.stockBonus)}</b></div><div><span>Restzeit (${res.timeLeft} s)</span><b>+${fmt(res.timeBonus)}</b></div>` : ''}
-    ${s.penalties ? `<div class="neg"><span>Fehlklicks (${s.misses})</span><b>−${fmt(s.penalties)}</b></div>` : ''}<div><span>Beste Kombo</span><b>×${s.bestStreak}</b></div></div>`;
 }
 // the ring: seconds until the next round, or what the others have left at most
 function tickNext() {
@@ -754,21 +722,27 @@ function finalScreen() {
   const own = list.find((p) => p.uid === uid);
   if (own) recordMatch(l.match, own.total || 0, place, list.length);
   const rows = list.map((p, i) => `<div class="srow${p.uid === uid ? ' me' : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm"><span data-gem="${esc(p.uid)}">${nameHTML(p)}</span>${p.out ? ` <small>${p.left ? 'hat verlassen' : `raus nach Runde ${p.out}`}</small>` : ''}</span><b>${fmt(p.total || 0)}</b></div>`).join('');
+  const total = win ? win.total || 0 : 0;
   overlay().className = 'solid';
-  overlay().innerHTML = `<div class="winner">
-    <div class="wleft"><div class="wtower">${towerSVG()}</div>
-    <div class="wname"><small>Sieger</small>${esc(win ? win.n : '')}<span>${fmt(win ? win.total || 0 : 0)} Punkte</span></div></div>
-    <div class="dlg wide fin"><h2>${place === 1 ? 'Du hast gewonnen!' : place ? `Du bist ${place}. geworden` : 'Das Match ist vorbei'}</h2>
+  overlay().innerHTML = `<div class="winner"><canvas id="vic"></canvas>
+    <div class="wname"><small>Sieger</small><b>${esc(win ? win.n : '')}</b><span><i id="wcount">0</i> Punkte</span></div>
+    <div class="dlg fin"><h2>${place === 1 ? 'Du hast gewonnen' : place ? `Du bist ${place}. geworden` : 'Das Match ist vorbei'}</h2>
     ${place === 1 ? medalHTML() : ''}<div class="standings">${rows}</div>
-    <div class="btns"><button class="btn primary" id="btn-again" data-a="again">Zurück in die Lobby</button><p class="hint" id="again-hint"></p>
-    <button class="btn" data-a="leave">Zurück zum Hauptmenü</button></div></div></div>`;
+    <div class="row"><button class="btn primary" id="btn-again" data-a="again">Zurück in die Lobby</button><button class="btn" data-a="leave">Hauptmenü</button></div><p class="hint" id="again-hint"></p></div></div>`;
   bind({
     again: () => { S.toLobby = true; if (S.l.status === 'done') step('again'); else render(); },
     leave: () => leave(),
   });
   finalButtons();
-  audio.sfx.fanfare();
-  if (P.settings.fx) { fx.fireworks(10); setTimeout(() => fx.fireworks(8), 2500); }
+  // the tower: one block for every round of the winner, his points count up with it
+  const steps = win ? [...Array(ROUNDS)].map((_, i) => rsOf(win, i + 1)).filter((v) => v !== undefined) : [], scr = $('.winner'), cnt = $('#wcount');
+  const show = (v) => { cnt.textContent = fmt(v); };
+  victory($('#vic'), {
+    steps, tier: tierOf(win ? (win.uid === uid ? P.stats.mpWins : (win.w || 0)) : 0), still: !P.settings.fx || matchMedia('(prefers-reduced-motion: reduce)').matches,
+    onBlock: (i, sum) => { show(Math.min(total, sum)); audio.sfx.stone(i); },
+    onCrown: () => { show(total); scr.classList.add('won'); audio.sfx.crown(); audio.sfx.fanfare(); },
+    onSheet: () => scr.classList.add('sheet'),
+  });
 }
 // the winner's medal
 function medalHTML() {
@@ -795,12 +769,3 @@ function finalButtons() {
   const el = $('#again-hint'); if (el) el.textContent = n.length ? `${names(n.slice(0, 3))}${n.length > 3 ? ' …' : ''} ${n.length > 1 ? 'sind' : 'ist'} schon in der Lobby.` : 'Dort könnt ihr gleich die nächste Runde starten.';
 }
 const overlay = () => $('#overlay');
-function towerSVG() {
-  const blocks = [];
-  for (let i = 0; i < 7; i++) blocks.push(`<rect class="blk" style="animation-delay:${0.15 + i * 0.18}s" x="${46 + i}" y="${238 - i * 26}" width="${68 - 2 * i}" height="24" rx="2"/>`);
-  return `<svg viewBox="0 0 160 300"><defs><linearGradient id="wt" x1="0" x2="1"><stop offset="0" stop-color="#4b3a52"/><stop offset=".5" stop-color="#8a7593"/><stop offset="1" stop-color="#3a2b40"/></linearGradient>
-    <linearGradient id="wr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf5a"/><stop offset="1" stop-color="#b8541a"/></linearGradient></defs>
-    <g fill="url(#wt)" stroke="#1d1322" stroke-width="2">${blocks.join('')}</g>
-    <g class="wroof"><path d="M40 82 L80 22 L120 82Z" fill="url(#wr)" stroke="#3a1a08" stroke-width="2"/><path d="M80 22 L80 2" stroke="#3a1a08" stroke-width="2.5"/><path class="wflag" d="M80 3 Q92 0 104 6 Q92 10 80 12Z" fill="#e8243c"/></g>
-    <g class="wwin" fill="#ffd36a"><rect x="74" y="120" width="12" height="18" rx="6"/><rect x="74" y="176" width="12" height="18" rx="6"/></g></svg>`;
-}

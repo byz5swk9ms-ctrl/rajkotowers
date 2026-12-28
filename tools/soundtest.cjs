@@ -24,7 +24,8 @@ const OUT = process.argv[2], OTHER = process.argv[3];
     };
     const out = {}, diff = [];
     for (let k = 1; k <= 28; k++) { const before = last; out['Kombo ' + k] = measure(await render(2, (s) => s.play(k))); if (k > 1) { let ab = 0, aa = 0, bb = 0; last.forEach((v, i) => { ab += v * before[i]; aa += v * v; bb += before[i] ** 2; }); diff.push({ k, v: 1 - ab / Math.sqrt(aa * bb) }); } }
-    for (const k of ['draw', 'flip', 'miss', 'click', 'open', 'peak', 'spell', 'blitz', 'tick', 'win', 'lose', 'deal', 'fanfare', 'pop']) out[k] = measure(await render(3, (s) => s[k]()));
+    for (const k of ['draw', 'flip', 'miss', 'click', 'open', 'peak', 'spell', 'blitz', 'tick', 'win', 'lose', 'deal', 'fanfare', 'pop', 'crown']) out[k] = measure(await render(3, (s) => s[k]()));
+    for (const k of [0, 4, 9]) out['Block ' + (k + 1)] = measure(await render(2, (s) => s.stone(k)));
     // 28 cards in a row, as in a perfect round
     const all = new Float32Array(SR * 15);
     for (let k = 1; k <= 28; k++) { const d = await render(2, (s) => s.play(k)); const at = Math.floor(SR * 0.45 * (k - 1)); for (let i = 0; i < d.length; i++) if (at + i < all.length) all[at + i] += d[i]; }

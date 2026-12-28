@@ -46,7 +46,7 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     const outs = SC === 'watch' ? alive.filter((p) => !act.includes(p)) : [];
     const target = act[act.length - 1];
     for (const p of outs) {
-      if (!(await p.evaluate(() => __rt.MP_state().startsWith('watch')))) await p.tap(`.pickrow button:has-text("${target.nm}")`);
+      if (!(await p.evaluate(() => __rt.MP_state().startsWith('watch')))) await p.tap(`.lrow[data-watch]:has-text("${target.nm}")`);
       else if ((await p.textContent('#h-label')) !== target.nm) await p.tap(`#watchbar button:has-text("${target.nm}")`);
       await p.waitForFunction((n) => document.querySelector('#h-label').textContent === n, target.nm, { timeout: 5000 }).catch(() => fail('kein Zuschauen bei ' + p.nm));
     }
@@ -56,6 +56,16 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
         return pl.length ? [G.tab[pl[0]].x + G.cw / 2 + R.left, G.tab[pl[0]].y + G.ch * 0.85 + R.top] : [G.stock.x + 20 + R.left, G.stock.y + 30 + R.top]; });
       if (xy) await p.touchscreen.tap(xy[0], xy[1]); await p.waitForTimeout(90); } }));
     if (r === 1) await shot(act[0], 'game');
+    // three messages in a row: never more than two, and no card is covered
+    if (SC === 'ready' && r === 2) for (const p of act) {
+      const v = await p.evaluate(async (from) => {
+        const l = __rt.MP, B = __rt.B; for (const t of ['Robi ist der Krasseste', 'Gleich hole ich euch alle ein, wartet nur ab, ihr Loser', '🇮🇱']) l.testSay(from, t);
+        await new Promise((s) => setTimeout(s, 450));
+        const y = B.T.G.tabY + document.getElementById('stage').getBoundingClientRect().top, e = [...document.querySelectorAll('#says .say')].map((x) => x.getBoundingClientRect().bottom);
+        return { n: e.length, ok: e.every((b) => b <= y) };
+      }, NAMES[0]);
+      if (v.n < 1 || v.n > 2 || !v.ok) fail('Nachrichten im Spiel: ' + JSON.stringify(v)); if (p === act[0]) await shot(p, 'says');
+    }
     if (SC === 'host' && r === 2) { await alive[0].context().close(); alive = alive.slice(1); act = act.slice(1); }
     if ((SC === 'leave' || SC === 'stop') && r === 3) { await act[1].evaluate(() => __rt.MP.menu()); await act[1].tap('[data-a=leave]'); await act[1].tap('[data-a=yes]'); alive = alive.filter((p) => p !== act[1]); act = act.filter((p) => alive.includes(p));
       if (alive.length > 1) { await act[0].waitForSelector('#notice', { timeout: 5000 }); await act[0].waitForTimeout(400); await shot(act[0], 'notice'); }
@@ -68,7 +78,7 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
       } }
     await act[0].evaluate(() => __rt.B.end('stuck'));
     if (SC === 'watch') {
-      if (act.length > 1) { await act[0].waitForSelector('.board', { timeout: 5000 }); if (await act[0].$('.pickrow')) fail('Zuschauen möglich, obwohl noch im Spiel'); }
+      if (act.length > 1) { await act[0].waitForSelector('.board', { timeout: 5000 }); if (await act[0].$('.lrow[data-watch]')) fail('Zuschauen möglich, obwohl noch im Spiel'); }
       const viewers = outs;
       const state = (p) => p.evaluate(() => { const g = __rt.B.T.game; return JSON.stringify([g.removed, g.faceUp, g.piles, g.stock, g.score, g.streak]); });
       // a few more moves (also a wrong click) while they are watching
@@ -110,10 +120,16 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
     }
     const tot = await Promise.all(alive.map((p) => p.$$eval('.lrow .lpt b', (e) => e.map((x) => x.dataset.v).join(' '))));
     if (new Set(tot).size !== 1) fail('Ranglisten verschieden: ' + tot.join(' | '));
+    // up to four players are always completely visible, just like the text field at the bottom
+    for (const p of alive) {
+      const v = await p.evaluate(() => { const b = document.querySelector('.board').getBoundingClientRect(), i = document.querySelector('.sayform').getBoundingClientRect(), d = document.querySelector('.dlg');
+        const rows = [...document.querySelectorAll('.lrow')], seen = rows.filter((e) => { const x = e.getBoundingClientRect(); return x.top >= b.top - 2 && x.bottom <= b.bottom + 2; }).length; return { n: rows.length, seen, form: i.bottom <= innerHeight, scroll: d.scrollHeight - d.clientHeight }; });
+      if ((v.n <= 4 && v.seen < v.n) || !v.form || v.scroll > 1) fail('Zwischenstand passt nicht auf den Bildschirm: ' + JSON.stringify(v));
+    }
     await alive[0].tap('.emorow button');
     await alive[alive.length - 1].tap('.sayrow [data-q=king]');
     if (r === 1) { const q = alive[alive.length - 1]; await q.waitForTimeout(950); await q.fill('.sayform .inp', 'Gleich hole ich euch alle ein, wartet nur ab'); await q.tap('.sayform .btn'); await alive[0].waitForSelector('.say.long', { timeout: 4000 }).catch(() => fail('Text kommt nicht an')); await alive[0].waitForTimeout(500); await shot(alive[0], 'text'); }
-    if (SC === 'watch') { await alive[0].waitForSelector('.say'); await alive[0].waitForTimeout(300); for (const p of alive) if (await p.$('.pick')) { await shot(p, 'out' + r); break; } }
+    if (SC === 'watch') { await alive[0].waitForSelector('.say'); await alive[0].waitForTimeout(300); for (const p of alive) if (await p.$('.lrow[data-watch]')) { await shot(p, 'out' + r); break; } }
     if (SC === 'timer') { if (r === 1) { await alive[0].waitForTimeout(700); await shot(alive[0], 'results'); } if (r === ROUNDS) break; continue; }
     await alive[0].waitForTimeout(800);
     if (DIR && !shown && await alive[0].$('.lrow.danger')) { shown = true; await alive[0].evaluate(() => { document.querySelector('.dlg').scrollTop = 0; }); await shot(alive[0], 'danger'); await alive[0].setViewportSize({ width: 844, height: 390 }); await alive[0].waitForTimeout(300); await shot(alive[0], 'danger-quer'); await alive[0].setViewportSize({ width: 390, height: 664 }); }

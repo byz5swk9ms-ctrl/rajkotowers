@@ -14,7 +14,7 @@ import * as backup from './backup.js';
 import * as admin from './admin.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.2.1';
+export const VERSION = '5.2.2';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -406,6 +406,11 @@ async function syncWorlds() {
   }
   const s = P.stats, key = `${s.mpBest}|${P.name}|${P.pid}`; // the best match, for the player id
   if (s.mpBest && P.synced.mp !== key && await net.submitScore('mp', 'best', P.name, s.mpBest, { w: s.mpWins, p: P.pid })) { P.synced.mp = key; save(); }
+  const days = Object.keys(P.daily).sort().slice(-60), dkey = `${P.name}|${P.pid}`; // a new name also for the days already played
+  if (days.length && P.synced.daily !== dkey) {
+    const done = await Promise.all(days.map((d) => net.renameScore('daily', d, P.name, P.pid)));
+    if (!done.includes(false)) { P.synced.daily = dkey; save(); }
+  }
   syncing = false;
 }
 

@@ -69,24 +69,36 @@ export function starsHTML(n, total = 3) {
 }
 
 // iPhones leave the page shifted up after the keyboard closes. As a home screen app they also make the page shorter by
-// the height of the status bar when the keyboard opens for the first time and keep it like that (a dark strip at the
-// bottom). WebKit measures again when the full-size element is taken out of the layout for a moment.
+// the height of the status bar, at the latest when the keyboard opens for the first time, and keep it like that (a dark
+// strip at the bottom). Two things are known to bring the height back: a document as high as the screen (.iosapp in
+// style.css), and making WebKit measure it again by taking it out of the layout for a moment or by a tiny scroll.
+// #app itself keeps to the visible part, so nothing is cut off on an iPhone where neither helps.
 const typing = () => /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName);
-let healedAt = 0;
-export function healViewport() {
+function tooShort() {
   const gap = screen.height - innerHeight;
-  if (innerHeight === healedAt) return; // did not help at this height, do not try forever
-  if (!navigator.standalone || innerWidth > innerHeight || gap < 5 || gap > 80 || typing()) return;
-  healedAt = innerHeight;
-  const a = app(), scrolled = $$('.dlg, .scroll, .winner', a).map((el) => [el, el.scrollTop]);
-  a.style.display = 'none'; void document.body.offsetHeight; a.style.display = '';
-  scrolled.forEach(([el, y]) => { el.scrollTop = y; });
-  if (a.getAnimations) a.getAnimations({ subtree: true }).forEach((x) => { try { x.finish(); } catch { /* endless ones go on */ } }); // no entrance a second time
+  return !!navigator.standalone && innerWidth < innerHeight && gap >= 5 && gap <= 80 && !typing();
 }
+let healT = 0, misses = 0;
+export function healViewport(tries = 4) {
+  if (!tooShort() || !tries || misses >= 12) return; // where nothing helps it stops trying
+  misses++;
+  const root = document.documentElement, b = document.body;
+  if (tries % 2 === 0) {
+    const scrolled = $$('.dlg, .scroll, .winner, .board, #emopop').map((el) => [el, el.scrollTop]);
+    root.style.height = '0'; b.style.display = 'none'; void root.offsetHeight;
+    root.style.height = ''; b.style.display = ''; void root.offsetHeight;
+    scrolled.forEach(([el, y]) => { el.scrollTop = y; });
+    if (document.getAnimations) document.getAnimations().forEach((x) => { try { x.finish(); } catch { /* endless ones go on */ } }); // no entrance a second time
+  } else {
+    root.style.height = 'calc(100vh + 20px)'; window.scrollTo(0, 20);
+    requestAnimationFrame(() => requestAnimationFrame(() => { window.scrollTo(0, 0); root.style.height = ''; }));
+  }
+  healT = setTimeout(() => { if (tooShort()) healViewport(tries - 1); else misses = 0; }, 350);
+}
+function healSoon(ms) { clearTimeout(healT); healT = setTimeout(healViewport, ms); }
 document.addEventListener('focusout', () => {
   setTimeout(() => { if (!typing()) window.scrollTo(0, 0); }, 60);
-  healedAt = 0;
-  setTimeout(healViewport, 350);
+  healSoon(400);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(healViewport, 300); });
-setTimeout(healViewport, 600);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) healSoon(300); });
+healSoon(900); // right after the start the page may still grow by itself

@@ -164,6 +164,8 @@ export const HOME = W({ name: 'Start', fx: 'embers', dark: true, color: '#ff8a3d
   back: ['linear-gradient(160deg,#6a2a5c,#2a1036)', '#ffb36b', 'none', '✦', '#ffc58a'],
   tower: ['#1a0c22', '#3a1a40', '#120818', '#ffb347'], seg: ['linear-gradient(90deg,#ffbe5c,#f2702a)', '#ff8a3d', 'rgba(255,255,255,.13)'] });
 
+// colour of the lowest edge of each background; iPhones may show a strip in it below the page
+const GROUND = '#426a44 #87bf7a #a85f20 #1e8094 #2a1026 #451504 #0a1525 #120a24 #0a1612 #16242a #cfe8f7 #8dc7e6 #dab67c #176a44 #7a4a18 #814120 #c43a46 #260b22 #38206a #050304 #13101f #070b24 #b59bd0 #ffffff #e06895 #f6c21a #2c0e12 #43294a #07051b #5a360c'.split(' ');
 export function applyWorld(i) {
   const w = i === 'home' ? HOME : WORLDS[i % WORLDS.length];
   const [panel, dlg, line, text, sub, title, num, accent] = w.ui;
@@ -179,6 +181,7 @@ export function applyWorld(i) {
     '--shadow': w.dark ? 'rgba(0,0,0,.5)' : 'rgba(30,50,90,.22)',
   };
   const b = document.body;
+  document.documentElement.style.setProperty('--ground', i === 'home' ? '#0e0515' : GROUND[i % WORLDS.length]);
   for (const k in v) b.style.setProperty(k, v[k]);
   b.classList.toggle('light', !w.dark);
   b.dataset.world = i === 'home' ? i : (i % WORLDS.length) + 1;

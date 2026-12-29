@@ -17,7 +17,10 @@ body {
   --rad: 14px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-html, body { position: fixed; inset: 0; overflow: hidden; background: #0b0820; overscroll-behavior: none; }
+html, body { position: fixed; inset: 0; overflow: hidden; background: var(--ground, #0b0820); overscroll-behavior: none; }
+/* iPhone home screen app: with a document as high as the screen the window does not stay short, see healViewport in ui.js */
+html.iosapp, .iosapp body { position: static; height: 100vh; }
+.iosapp #app { position: fixed; }
 body { font-family: var(--fui); font-weight: 600; -webkit-font-smoothing: antialiased; color: var(--text); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
 svg { display: block; }
@@ -326,7 +329,8 @@ h3.sec small { font-family: var(--fui); font-size: 11px; color: var(--sub); }
 .emobubble { position: fixed; bottom: 18%; z-index: 300; pointer-events: none; display: flex; flex-direction: column; align-items: center; animation: emoUp 2.6s ease-out forwards; }
 .emobubble span { font-size: 46px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .5)); }
 .emobubble small { font: 800 12px var(--fui); color: #fff; background: rgba(0, 0, 0, .55); padding: 2px 8px; border-radius: 8px; }
-@keyframes emoUp { 0% { transform: translateY(30px) scale(.4); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(-160px) scale(1); opacity: 0; } }
+@keyframes emoUp { 0% { transform: translateY(30px) scale(.4); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(calc(-1 * var(--rise, 160px))) scale(1); opacity: 0; } }
+.emobubble.game { bottom: calc(var(--sab) + 6px); }
 .standings { display: flex; flex-direction: column; gap: 5px; margin: 10px 0; }
 .sub { font-size: 13px !important; }
 
@@ -556,7 +560,7 @@ h3.sec small { font-family: var(--fui); font-size: 11px; color: var(--sub); }
 .say small { display: block; font-size: 12px; font-weight: 700; color: #9a5a34; } .say b { display: block; font-size: 19px; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; } .say.long b { font-size: 16px; } .say.me { background: #ffd9a3; }
 @keyframes sayIn { 0% { opacity: 0; transform: translateY(-16px) scale(.8); } 7%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
 #says.game { right: auto; bottom: auto; gap: 4px; overflow: hidden; } #says.game .say { display: flex; align-items: baseline; gap: 7px; max-width: 100%; padding: 3px 13px 4px; border-radius: 15px; text-align: left; box-shadow: 0 3px 10px rgba(10, 2, 18, .35); }
-#says.game .say b { font-size: 15px; } #says.game .say.long b { font-size: 14px; line-height: 1.15; } #says.game .say.emo { align-items: center; padding: 0 13px; } #says.game .say.emo b { font-size: 22px; line-height: 30px; }
+#says.game .say b { font-size: 15px; } #says.game .say.long b { font-size: 14px; line-height: 1.15; }
 #says.bar { flex-direction: row; justify-content: center; } #says.bar .say { flex: 0 1 auto; min-width: 0; align-items: center; } #says.bar .say small { white-space: nowrap; }
 
 /* the combo stays readable in front of busy pictures */

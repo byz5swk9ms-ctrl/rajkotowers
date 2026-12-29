@@ -26,6 +26,7 @@ Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jede
 - `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator (`watch`: auch Zuschauer, `leave`/`stop`: Verlassen, `final`: Finale beenden, `blip`: kurze Verbindungslücke)
 - `tools/weektest.cjs` – Wochensieger der täglichen Challenge gegen den Firebase-Emulator
 - `tools/savetest.cjs` – Sicherung, Handywechsel, Admin-Bereich und Datenbank-Regeln gegen den Firebase-Emulator
+- `tools/uitest.cjs` – Level-Karte öffnet bei der aktuellen Welt, Zeit der täglichen Challenge, Tipps nur in Level 1, Anleitung
 - `tools/soundtest.cjs` – misst, dass kein Klang schrill wird, auch nicht bei langen Kombos
 
 ## Lokal starten

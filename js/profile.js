@@ -8,7 +8,7 @@ export let wasReset = false;
 const DEFAULTS = () => ({
   name: '', unlocked: 1, last: 1, stars: {}, best: {}, spells: { joker: 3, blitz: 3, shuffle: 3, undo: 3 },
   lastGift: '',              // kind of the last helper won with a level
-  settings: { sound: true, music: true, vibrate: true, fx: true, fast: false, autohint: true },
+  settings: { sound: true, music: true, vibrate: true, fx: true, fast: false },
   stats: {
     played: 0, won: 0, lost: 0, cards: 0, bestStreak: 0, bestRound: 0, totalScore: 0, time: 0, misses: 0, threeStars: 0,
     dailyPlayed: 0, dailyBest: 0, dailyStreak: 0, lastDaily: '', mpMatches: 0, mpWins: 0, mpBest: 0, mpRounds: 0, mpPlaces: 0,

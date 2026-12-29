@@ -62,6 +62,14 @@ export async function submitScore(cat, key, name, score, extra = {}) {
     return true;
   } catch (e) { console.warn(e); return false; }
 }
+// Puts the current name and player id on an own entry that is already there. Score and time stay.
+export async function renameScore(cat, key, name, p) {
+  if (!(await init())) return false;
+  try {
+    await tx(`lb/${cat}${SEASON}/${key}/${uid}`, (cur) => (cur && cur.n === name && cur.p === p ? undefined : cur && { ...cur, n: name, p }));
+    return true;
+  } catch (e) { console.warn(e); return false; }
+}
 export async function topScores(cat, key, limit = 50) {
   if (!(await init())) return null;
   try {
@@ -100,9 +108,11 @@ export async function totalScores(worlds) {
 export async function weekWinner(days) {
   const lists = await Promise.all(days.map((d) => topScores('daily', d, 200)));
   if (lists.includes(null)) return null; // a missing day could make the wrong player win
-  const by = {};
+  // days played before version 5.2.0 have no player id yet, the uid tells whose they are
+  const ids = {}, by = {};
+  lists.flat().forEach((e) => { if (e.p) ids[e.uid] = e.p; });
   lists.forEach((l) => l.forEach((e) => {
-    const p = by[playerOf(e)] = by[playerOf(e)] || { n: e.n, t: 0, s: 0 };
+    const id = e.p || ids[e.uid] || e.uid, p = by[id] = by[id] || { n: e.n, t: 0, s: 0 };
     p.s += e.s;
     if (e.t > p.t) { p.t = e.t; p.n = e.n; }
   }));

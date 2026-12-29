@@ -115,7 +115,7 @@ export async function home() {
     },
     join: () => joinScreen(),
     rejoin: () => rejoin(),
-    name: async () => { const n = await ask('Spielername', '', { value: P.name, max: 16 }); if (n) { P.name = n.slice(0, 16); save(); } home(); },
+    name: async () => { const n = await ask('Spielername', '', { value: P.name, max: 16 }); if (n) { P.name = n.slice(0, 16); save(); H.backup(); } home(); },
     back: () => H.titleScreen(),
   });
 }
@@ -761,7 +761,8 @@ function recordMatch(match, total, place, n) {
   localMp({ n: P.name, s: total, place, players: n, d: today() });
   save();
   if (place === 1 && me()) mine({ w: st.mpWins });
-  net.submitScore('mp', 'best', P.name, total, { w: st.mpWins });
+  net.submitScore('mp', 'best', P.name, total, { w: st.mpWins, p: P.pid });
+  H.backup();
 }
 function finalButtons() {
   players().forEach((p) => { const g = $(`[data-gem="${p.uid}"]`), h = nameHTML(p); if (g && g._html !== h) { g.innerHTML = h; g._html = h; } }); // the winner's new emerald

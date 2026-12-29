@@ -7,7 +7,7 @@ export let wasReset = false;
 
 const DEFAULTS = () => ({
   name: '', unlocked: 1, last: 1, stars: {}, best: {}, spells: { joker: 3, blitz: 3, shuffle: 3, undo: 3 },
-  gifts: {},                 // helper rewards per ten levels: block -> { level: helper }
+  lastGift: '',              // kind of the last helper won with a level
   settings: { sound: true, music: true, vibrate: true, fx: true, fast: false, autohint: true },
   stats: {
     played: 0, won: 0, lost: 0, cards: 0, bestStreak: 0, bestRound: 0, totalScore: 0, time: 0, misses: 0, threeStars: 0,
@@ -51,16 +51,10 @@ function load() {
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* full / private mode */ } }
 export function reset() { const keep = { settings: P.settings, name: P.name }; P = Object.assign(DEFAULTS(), keep); save(); return P; }
 
-// Helpers are rare: every ten levels hide 2 or 3 of them behind random levels, each of a different random kind.
-// Only the first win of a level counts. Returns the helper won with level n, or null.
-export function giftFor(n) {
-  const block = Math.floor((n - 1) / 10);
-  if (!P.gifts[block]) {
-    const mix = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
-    const count = Math.random() < 0.5 ? 2 : 3, kinds = mix(HELPERS);
-    P.gifts[block] = Object.fromEntries(mix([...Array(10).keys()]).slice(0, count).map((k, i) => [block * 10 + k + 1, kinds[i]]));
-  }
-  return P.gifts[block][n] || null;
+// The helper for a level that was won or improved: a random one, but never the same kind twice in a row.
+export function nextGift() {
+  const kinds = HELPERS.filter((k) => k !== P.lastGift);
+  return (P.lastGift = kinds[Math.floor(Math.random() * kinds.length)]);
 }
 
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

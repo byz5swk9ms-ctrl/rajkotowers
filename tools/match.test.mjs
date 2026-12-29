@@ -96,17 +96,11 @@ for (let n = 2; n <= 10; n++) {
   const s = g.score; g.draw(); g.finish(false);
   assert.equal(g.undo(true), true); assert.equal(g.result, null); assert.equal(g.stock.length, 1); assert.equal(g.score, s); assert.deepEqual([g.spells.undo, g.spells.joker], [2, 1]);
 }
-{ // helper rewards: 2 or 3 per ten levels, all different
+{ // helper rewards: all kinds turn up about equally often, never the same one twice in a row
   globalThis.localStorage = { getItem: () => null, setItem() {} };
-  const Pr = await import('../js/profile.js');
-  const seen = {};
-  for (let k = 0; k < 400; k++) {
-    Pr.reset(); const got = [];
-    for (let n = 1; n <= 10; n++) { const g = Pr.giftFor(n); if (g) got.push(g); }
-    assert.ok(got.length === 2 || got.length === 3); assert.equal(new Set(got).size, got.length);
-    got.forEach((g) => { seen[g] = (seen[g] || 0) + 1; });
-  }
-  assert.equal(Object.keys(seen).length, 4);
+  const Pr = await import('../js/profile.js'), seen = {};
+  for (let k = 0, last = ''; k < 4000; k++) { const g = Pr.nextGift(); assert.notEqual(g, last); last = g; seen[g] = (seen[g] || 0) + 1; }
+  assert.deepEqual(Object.keys(seen).sort(), [...Pr.HELPERS].sort()); assert.ok(Object.values(seen).every((n) => n > 850 && n < 1150));
 }
 console.log('ok');
 { // the wins for the emerald survive the start of a match and the way back to the lobby

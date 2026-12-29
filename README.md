@@ -21,6 +21,7 @@ Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jede
 - `tools/make_worlds.py` – zeichnet die Hintergründe und Turmspitzen der 30 Welten
 - `tools/make_assets.py`, `tools/make_home.py` – erzeugen Hintergründe und App-Icons
 - `tools/match.test.mjs` – Tests der Match-Regeln, `tools/mptest.cjs` – ganze Matches gegen den Firebase-Emulator (`watch`: auch Zuschauer, `leave`/`stop`: Verlassen, `final`: Finale beenden, `blip`: kurze Verbindungslücke)
+- `tools/weektest.cjs` – Wochensieger der täglichen Challenge gegen den Firebase-Emulator
 - `tools/soundtest.cjs` – misst, dass kein Klang schrill wird, auch nicht bei langen Kombos
 
 ## Lokal starten

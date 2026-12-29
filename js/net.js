@@ -78,6 +78,20 @@ export async function totalScores(worlds) {
   }));
   return Object.values(by).sort((a, b) => b.s - a.s);
 }
+// Winner of a week of daily challenges: the points of all its days added up per player. Reads the lists of the single days.
+// Returns { names, s } (more than one name only with equal points), { names: [] } if nobody played, null without a connection.
+export async function weekWinner(days) {
+  const lists = await Promise.all(days.map((d) => topScores('daily', d, 200)));
+  if (lists.includes(null)) return null; // a missing day could make the wrong player win
+  const by = {};
+  lists.forEach((l) => l.forEach((e) => {
+    const p = by[e.uid] = by[e.uid] || { n: e.n, t: 0, s: 0 };
+    p.s += e.s;
+    if (e.t > p.t) { p.t = e.t; p.n = e.n; }
+  }));
+  const s = Math.max(0, ...Object.values(by).map((p) => p.s));
+  return { s, names: s ? Object.values(by).filter((p) => p.s === s).map((p) => p.n).sort() : [] };
+}
 export async function renameEverywhere(name) {
   // keep the shown name in sync for existing global entries (best effort)
   if (!(await init())) return;

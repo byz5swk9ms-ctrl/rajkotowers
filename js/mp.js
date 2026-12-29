@@ -33,6 +33,7 @@ export function setup(hooks) { H = hooks; }
 export function debugState() { return S.l ? `${S.screen}-${S.l.round}` : ''; }
 export const active = () => !!S.key;
 export const testSay = (n, text) => showSay({ n, uid: '' }, text);
+export const testEmoji = (n, e) => floatEmoji(n, e);
 
 // ---------------------------------------------------------------- helpers
 const uidMe = () => net.myUid();
@@ -392,11 +393,25 @@ const cardsOnScreen = () => mpRunning() || !!S.table;
 function showEmoji(p) {
   if (Object.hasOwn(PHRASES, p.emo.q)) return showSay(p, PHRASES[p.emo.q]);
   if (typeof p.emo.x === 'string' && p.emo.x.trim()) return showSay(p, p.emo.x.slice(0, SAY_MAX));
-  if (cardsOnScreen()) return showSay(p, p.emo.e, 'emo');
-  const el = document.createElement('div');
+  floatEmoji(p.n, p.emo.e);
+}
+// Smileys always float up from the bottom. During a round they stay below the towers and beside the open card, over the
+// face-down stock on the left or the mostly empty last slot on the right (landscape: below the open card). Taps go
+// through them.
+function floatEmoji(n, e) {
+  const el = document.createElement('div'), G = cardsOnScreen() && B.T.G;
   el.className = 'emobubble';
   el.style.left = (12 + Math.random() * 70) + '%';
-  el.innerHTML = `<span>${esc(p.emo.e)}</span><small>${esc(p.n)}</small>`;
+  if (G) {
+    const st = $('#stage').getBoundingClientRect(), size = 72, chp = G.ch * G.ps, last = G.piles[G.piles.length - 1];
+    const low = G.side ? G.piles[0].y + chp : Math.max(...G.tab.map((t) => t.y)) + G.ch;
+    const lanes = G.side ? [[G.ctrlW + 4, G.W - size]] : [[4, G.stock.x + G.cw * G.ps - size + 8], [last.x + 6, G.W - size]];
+    const [from, to] = lanes[Math.floor(Math.random() * lanes.length)];
+    el.classList.add('game');
+    el.style.setProperty('--rise', `${Math.round(Math.max(40, Math.min(220, st.height - low - 90)))}px`);
+    el.style.left = `${Math.round(st.left + from + Math.random() * Math.max(0, to - from))}px`;
+  }
+  el.innerHTML = `<span>${esc(e)}</span><small>${esc(n)}</small>`;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 2600);
 }
@@ -415,9 +430,9 @@ function placeSays() {
     : `top:${st.top + G.top + 2}px;left:${st.left + 8}px;width:${(G.side ? G.ctrlW : G.W) - 16}px;height:${room}px`;
   return box;
 }
-function showSay(p, text, cls = '') {
+function showSay(p, text) {
   const box = placeSays(), el = document.createElement('div'), ms = 3600 + Math.max(0, text.length - 20) * 50;
-  el.className = `say ${cls}${p.uid === uidMe() ? ' me' : ''}${text.length > 24 ? ' long' : ''}`;
+  el.className = `say${p.uid === uidMe() ? ' me' : ''}${text.length > 24 ? ' long' : ''}`;
   el.innerHTML = `<small>${esc(p.n)}</small><b>${esc(text)}</b>`;
   el.style.animationDuration = ms + 'ms';
   box.appendChild(el);

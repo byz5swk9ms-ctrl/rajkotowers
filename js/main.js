@@ -14,7 +14,7 @@ import * as backup from './backup.js';
 import * as admin from './admin.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.2.0';
+export const VERSION = '5.2.1';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 

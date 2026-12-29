@@ -1,5 +1,5 @@
 // Service worker: caches the whole game so it runs offline. Bump VERSION on every release.
-const VERSION = 'rt-5.2.0';
+const VERSION = 'rt-5.2.1';
 const FILES = [
   './',
   'index.html',

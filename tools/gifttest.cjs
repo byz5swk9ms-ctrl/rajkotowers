@@ -1,4 +1,4 @@
-// Every won level brings one helper, an old level only when it was done better.
+// Every won level brings one helper, an old level only with more stars than before.
 // Helpers won with a level must survive: next level, app to the background or closed on the win screen, restart of the page.
 // Start `python3 -m http.server 8765` in the repo first, then: NODE_PATH=$(npm root -g) node tools/gifttest.cjs
 const { chromium } = require('playwright');
@@ -6,7 +6,7 @@ const URL = process.env.URL || 'http://127.0.0.1:8765/?nosw';
 const KEY = 'rajkotowers.v3', KINDS = ['joker', 'blitz', 'shuffle', 'undo'];
 const WAYS = ['next', 'hide+next', 'map+hide', 'home+reload'];
 // level 1 played again: stars and best score before, helper expected
-const AGAIN = { 'more points': [3, 1000, true], 'more stars': [1, 9e9, true], 'not better': [3, 9e9, false] };
+const AGAIN = { 'more points, same stars': [3, 1000, false], 'more stars': [1, 9e9, true], 'not better': [3, 9e9, false] };
 
 (async () => {
   const b = await chromium.launch(); let bad = 0;

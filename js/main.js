@@ -12,7 +12,7 @@ import * as net from './net.js';
 import * as MP from './mp.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.0.2';
+export const VERSION = '5.1.1';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -112,8 +112,8 @@ function onSingleEnd(reason, res) {
   if (stars === 3 && prev < 3) P.stats.threeStars++;
   const firstWin = n >= P.unlocked;
   P.unlocked = Math.max(P.unlocked, n + 1);
-  // one helper for every new level and for every old one that was done better (more stars or points)
-  const gift = firstWin || improved || stars > prev ? nextGift() : null;
+  // one helper for every new level; an old one brings another only with more stars than before, so it can't be farmed
+  const gift = firstWin || stars > prev ? nextGift() : null;
   if (gift) P.spells[gift]++;
   if (improved) {
     const tot = worldTotal(w);
@@ -129,7 +129,7 @@ function onSingleEnd(reason, res) {
     dialog(`<h2>${firstWin ? 'Level geschafft!' : 'Geschafft!'}</h2><div class="stars">${starsHTML(stars)}</div>
       <p>${stars < 3 ? `Für ${stars + 1} Sterne: mindestens ${stars === 1 ? n2 : n3} Karten im Stapel übrig lassen.` : 'Perfekt gespielt!'}${improved ? ' Neuer Rekord für dieses Level!' : ''}</p>
       ${breakdownHTML(res, g)}
-      ${gift ? `<div class="reward gift"><svg><use href="#i-${gift}"/></svg><span>${firstWin ? 'Helferbonus' : 'Verbessert! Helferbonus'}: <b>+1 ${HELPER_NAMES[gift]}</b></span></div>` : ''}
+      ${gift ? `<div class="reward gift"><svg><use href="#i-${gift}"/></svg><span>${firstWin ? 'Helferbonus' : 'Mehr Sterne! Helferbonus'}: <b>+1 ${HELPER_NAMES[gift]}</b></span></div>` : ''}
       ${worldDone ? `<div class="reward">Welt ${w + 1} abgeschlossen! Weiter geht's in ${esc(WORLDS[(w + 1) % WORLDS.length].name)}.</div>` : ''}
       <div class="btns"><button class="btn primary" data-a="next">Weiter zu Level ${n + 1}</button>
       <div class="row"><button class="btn" data-a="again">Nochmal</button><button class="btn" data-a="map">Karte</button></div></div>`, {
@@ -147,13 +147,26 @@ function dailyScreen() {
   const day = today();
   const done = P.daily[day] !== undefined;
   const r = rules(DAILY_ROUND);
-  dialog(`<h2>Tägliche Challenge</h2><p>Heute für alle die gleichen Karten. Ohne Tipps, Joker und Zurück, mit ${r.time} Sekunden Zeit. Gewertet wird dein <b>erster Versuch</b> des Tages.</p>
+  dialog(`<h2>Tägliche Challenge</h2><p class="weekwin" id="weekwin">Wochensieger wird geladen …</p><p>Heute für alle die gleichen Karten. Ohne Tipps, Joker und Zurück, mit ${r.time} Sekunden Zeit. Gewertet wird dein <b>erster Versuch</b> des Tages.</p>
     ${done ? `<div class="reward">Heute schon gespielt: ${fmt(P.daily[day])} Punkte</div>` : ''}
     <div class="statgrid"><div><b>${P.stats.dailyStreak}</b><span>Tage in Folge</span></div><div><b>${fmt(P.stats.dailyBest)}</b><span>Bester Tag</span></div></div>
     <div class="btns"><button class="btn primary" data-a="go">${done ? 'Nochmal spielen (zählt nicht)' : 'Challenge starten'}</button>
     <button class="btn" data-a="lb">Bestenliste von heute</button><button class="btn quiet" data-a="back">Zurück</button></div>`, {
     go: () => startDaily(), lb: () => leaderboards('daily', day), back: () => titleScreen(),
   });
+  showWeekWinner(day);
+}
+// Who won the last full week (Monday to Sunday) stands on top until the next week is over.
+const weekCache = {}; // monday -> result, a finished week does not change any more
+async function showWeekWinner(day) {
+  const monday = shiftDay(day, -((new Date(day + 'T12:00').getDay() + 6) % 7) - 7);
+  const r = weekCache[monday] || await Promise.race([net.weekWinner([0, 1, 2, 3, 4, 5, 6].map((k) => shiftDay(monday, k))),
+    new Promise((ok) => { setTimeout(ok, 8000, null); })]); // without internet the database would wait for ever
+  if (r) weekCache[monday] = r;
+  const el = $('#weekwin'); if (!el) return;
+  if (!r) el.textContent = 'Wochensieger: gerade keine Verbindung';
+  else if (!r.names.length) el.textContent = 'Letzte Woche hat niemand gespielt';
+  else el.innerHTML = `<svg><use href="#i-trophy"/></svg><span><small>Aktueller Wochensieger</small><b>${r.names.map(esc).join(' und ')}</b> · ${fmt(r.s)} Punkte</span>`;
 }
 
 function startDaily() {
@@ -317,7 +330,7 @@ const HOWTO = [
   `<h4>Punkte</h4><p>Je weiter du in einer Welt kommst, desto mehr Punkte gibt es pro Karte. Dazu kommen:</p>
    <p>• Bonus fürs Abschließen: 125.000 bis 600.000<br>• <b>100.000</b> für jede Karte, die im Stapel übrig bleibt<br>• Restzeit wird in Punkte umgewandelt<br>• Jeder befreite Turm gibt Extra-Punkte</p>`,
   `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück. Geht nichts mehr, darfst du den letzten Zug gratis zurücknehmen.</p>
-   <p>Du startest mit 3 von jeder Sorte. Für jedes neu geschaffte Level gibt es einen zufälligen dazu, auch wenn du ein altes Level verbesserst. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
+   <p>Du startest mit 3 von jeder Sorte. Für jedes neu geschaffte Level gibt es einen zufälligen dazu, auch wenn du in einem alten Level mehr Sterne schaffst als vorher. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
    <h4>Welten</h4><p>30 Welten mit je 10 Leveln, von Sonnenaufgang bis zum Drachenhort. Jedes Level ist garantiert lösbar.</p>
    <h4>Multiplayer & Daily</h4><p>Dort gibt es keine Hilfen: alle spielen die gleichen Karten, nur Können zählt.</p>`,
 ];

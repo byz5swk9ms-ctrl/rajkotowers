@@ -579,3 +579,8 @@ body:is([data-world="23"], [data-world="24"], [data-world="25"], [data-world="26
   .wname { top: calc(var(--sat) + 8px); transition: right .8s var(--ease); } .wname b { font-size: 34px; } .sheet .wname { right: 50%; }
   .dlg.fin { left: 50%; right: calc(var(--sar) + 10px); width: auto; margin: 0; max-height: calc(100% - 20px); bottom: 10px; }
 }
+/* daily challenge: winner of the last week. Fixed height, so that nothing jumps when the name arrives */
+.weekwin { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; margin: 6px 0; font-size: 15px; text-align: left; }
+.weekwin svg { flex: none; width: 24px; height: 24px; color: var(--accent); }
+.weekwin b { color: var(--accent); }
+.weekwin small { display: block; font-size: 12px; opacity: .8; }

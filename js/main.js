@@ -12,7 +12,7 @@ import * as net from './net.js';
 import * as MP from './mp.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.0.1';
+export const VERSION = '5.1.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -146,13 +146,26 @@ function dailyScreen() {
   const day = today();
   const done = P.daily[day] !== undefined;
   const r = rules(DAILY_ROUND);
-  dialog(`<h2>Tägliche Challenge</h2><p>Heute für alle die gleichen Karten. Ohne Tipps, Joker und Zurück, mit ${r.time} Sekunden Zeit. Gewertet wird dein <b>erster Versuch</b> des Tages.</p>
+  dialog(`<h2>Tägliche Challenge</h2><p class="weekwin" id="weekwin">Wochensieger wird geladen …</p><p>Heute für alle die gleichen Karten. Ohne Tipps, Joker und Zurück, mit ${r.time} Sekunden Zeit. Gewertet wird dein <b>erster Versuch</b> des Tages.</p>
     ${done ? `<div class="reward">Heute schon gespielt: ${fmt(P.daily[day])} Punkte</div>` : ''}
     <div class="statgrid"><div><b>${P.stats.dailyStreak}</b><span>Tage in Folge</span></div><div><b>${fmt(P.stats.dailyBest)}</b><span>Bester Tag</span></div></div>
     <div class="btns"><button class="btn primary" data-a="go">${done ? 'Nochmal spielen (zählt nicht)' : 'Challenge starten'}</button>
     <button class="btn" data-a="lb">Bestenliste von heute</button><button class="btn quiet" data-a="back">Zurück</button></div>`, {
     go: () => startDaily(), lb: () => leaderboards('daily', day), back: () => titleScreen(),
   });
+  showWeekWinner(day);
+}
+// Who won the last full week (Monday to Sunday) stands on top until the next week is over.
+const weekCache = {}; // monday -> result, a finished week does not change any more
+async function showWeekWinner(day) {
+  const monday = shiftDay(day, -((new Date(day + 'T12:00').getDay() + 6) % 7) - 7);
+  const r = weekCache[monday] || await Promise.race([net.weekWinner([0, 1, 2, 3, 4, 5, 6].map((k) => shiftDay(monday, k))),
+    new Promise((ok) => { setTimeout(ok, 8000, null); })]); // without internet the database would wait for ever
+  if (r) weekCache[monday] = r;
+  const el = $('#weekwin'); if (!el) return;
+  if (!r) el.textContent = 'Wochensieger: gerade keine Verbindung';
+  else if (!r.names.length) el.textContent = 'Letzte Woche hat niemand gespielt';
+  else el.innerHTML = `<svg><use href="#i-trophy"/></svg><span><small>Aktueller Wochensieger</small><b>${r.names.map(esc).join(' und ')}</b> · ${fmt(r.s)} Punkte</span>`;
 }
 
 function startDaily() {

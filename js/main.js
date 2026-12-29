@@ -6,7 +6,7 @@ import * as fx from './fx.js';
 import { WORLDS, applyWorld } from './themes.js';
 import { LOGO } from './logo.js';
 import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask, starsHTML } from './ui.js';
-import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset, wasRefilled } from './profile.js';
+import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
@@ -471,6 +471,5 @@ if (lobbyParam) {
 } else if (MP.shouldRejoin()) MP.rejoin();
 else titleScreen();
 if (wasReset) { save(); toast('Neue Version 3.0: Alle Fortschritte starten wieder bei null.', 6000); }
-else if (wasRefilled) toast('Geschenk für dich: Alle deine Helfer sind auf 5 aufgefüllt.', 6000);
 
 window.__rt = { B, P: () => P, startLevel, titleScreen, MP, net, MP_state: () => MP.debugState() };

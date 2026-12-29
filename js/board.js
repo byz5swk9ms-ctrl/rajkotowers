@@ -7,13 +7,13 @@ import { P } from './profile.js';
 
 const app = $('#app'), stage = $('#stage'), board = $('#board'), towersEl = $('#towers');
 export const T = { game: null, G: null, cfg: null, busy: false, paused: true, ended: true, blitzArmed: false, world: 0 };
-const AUTOHINT_LEVELS = 3; // free hints only while learning the game
+const AUTOHINT_LEVELS = 1; // free hints only while learning the game
 const cardEls = new Map();
 const jokerEls = [];
 let timer = 0, lastTick = 0, hintTimer = 0, idleTimer = 0, lastWarn = -1, countdownEl = null;
 
 // ---------------------------------------------------------------- card elements
-function faceHTML(id) {
+export function faceHTML(id) {
   const r = RANKS[rankOf(id)], s = suitOf(id);
   const mid = rankOf(id) >= 10 ? `<div class="fig"><b>${r}</b></div>` : `<div class="pip"><svg><use href="#su${s}"/></svg></div>`;
   return `<div class="idx">${r}</div><svg class="sui"><use href="#su${s}"/></svg>${mid}`;
@@ -396,7 +396,7 @@ export function showHint(auto = false) {
 function clearHint() { clearTimeout(hintTimer); board.querySelectorAll('.hint,.stockhint').forEach((e) => e.classList.remove('hint', 'stockhint')); }
 export function resetIdle() {
   clearTimeout(idleTimer);
-  if (!T.cfg || !T.cfg.helpers || !P.settings.autohint || T.ended || T.cfg.level > AUTOHINT_LEVELS) return;
+  if (!T.cfg || !T.cfg.helpers || T.ended || T.cfg.level > AUTOHINT_LEVELS) return;
   idleTimer = setTimeout(() => { if (!T.paused && !T.ended) showHint(true); }, 6000);
 }
 
@@ -472,14 +472,14 @@ function setupControls(cfg) {
   }
 }
 
-// cfg: { mode, label, level, seed, round, helpers, timed, spells, startAt, now, world, onAction, onEnd, controlsHTML, bindControls }
+// cfg: { mode, label, level, seed, round, helpers, timed, time, spells, startAt, now, world, onAction, onEnd, controlsHTML, bindControls }
 export function startRound(cfg, resumeState = null) {
   T.cfg = cfg; T.world = cfg.world || 0;
   T.ended = false; T.blitzArmed = false; T.busy = false; T.dealing = false; lastWarn = -1;
   ensureCards();
   cardEls.forEach((el) => { el.classList.remove('gone', 'hint', 'target', 'stockhint'); el.style.opacity = ''; el.style.transitionDelay = ''; });
   hideCountdown();
-  T.game = resumeState ? Game.fromJSON(resumeState) : new Game(cfg.seed, { round: cfg.round, helpers: cfg.helpers, timed: cfg.timed !== false, spells: cfg.spells });
+  T.game = resumeState ? Game.fromJSON(resumeState) : new Game(cfg.seed, { round: cfg.round, helpers: cfg.helpers, timed: cfg.timed !== false, time: cfg.time, spells: cfg.spells });
   jokerEls.forEach((e) => e.remove()); jokerEls.length = 0;
   app.classList.toggle('mp', cfg.mode !== 'single');
   setupControls(cfg);

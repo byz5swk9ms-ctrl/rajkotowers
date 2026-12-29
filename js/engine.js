@@ -67,12 +67,13 @@ const SLOT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZab';
 export const parseLog = (log) => String(log || '').match(/-?[A-Za-b]|\./g) || [];
 
 export class Game {
-  // opts: { round, spells, helpers (undo/hints/spells allowed), timed }
+  // opts: { round, spells, helpers (undo/hints/spells allowed), timed, time (seconds, instead of the time of the round) }
   constructor(seed, opts = {}) {
     this.seed = seed;
     this.round = opts.round || 1;
     this.helpers = opts.helpers !== false;
     this.timed = opts.timed !== false;
+    if (opts.time) this.time = opts.time;
     const deck = shuffledDeck(seed);
     this.tableau = deck.slice(0, 28);
     this.removed = new Array(28).fill(false);
@@ -114,7 +115,7 @@ export class Game {
   toJSON() { const { history, ...rest } = this; return { ...rest, history: history.slice(-40) }; }
 
   get R() { return rules(this.round); }
-  get timeLimit() { return this.R.time; }
+  get timeLimit() { return this.time || this.R.time; }
   get timeLeft() { return Math.max(0, this.timeLimit - this.elapsed); }
   isExposed(i) { return !this.removed[i] && COVERED_BY[i].every((j) => this.removed[j]); }
 

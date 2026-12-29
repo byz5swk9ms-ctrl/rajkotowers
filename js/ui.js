@@ -64,6 +64,9 @@ export function ask(title, text, { value = '', placeholder = '', ok = 'OK', max 
   });
 }
 
+// short rules, one line with an icon each: [icon, title, text]
+export const facts = (list, cls = '') => `<ul class="facts ${cls}">${list.map(([icon, title, text]) => `<li><i><svg><use href="#i-${icon}"/></svg></i><span><b>${title}</b>${text ? `<small>${text}</small>` : ''}</span></li>`).join('')}</ul>`;
+
 export function starsHTML(n, total = 3) {
   return [...Array(total)].map((_, i) => `<svg class="${i < n ? 'on' : ''}"><use href="#i-star"/></svg>`).join('');
 }

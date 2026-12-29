@@ -1,11 +1,11 @@
 // RajkoTowers – app shell: menus, single player, daily challenge, statistics, leaderboards, settings.
 import { LEVELS, DAILY, DAILY_START } from './levels.js';
-import { rules } from './engine.js';
+import { rules, isRed } from './engine.js';
 import * as audio from './audio.js';
 import * as fx from './fx.js';
 import { WORLDS, applyWorld } from './themes.js';
 import { LOGO } from './logo.js';
-import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask, starsHTML } from './ui.js';
+import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask, starsHTML, facts } from './ui.js';
 import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, nextGift, wasReset } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
@@ -14,7 +14,7 @@ import * as backup from './backup.js';
 import * as admin from './admin.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.2.2';
+export const VERSION = '5.3.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -101,7 +101,7 @@ function onSingleEnd(reason, res) {
     dialog(`<h2>${reason === 'timeout' ? 'Zeit abgelaufen' : 'Leider verloren'}</h2><p>${why} ${g.cleared} von 28 Karten abgeräumt. Jedes Level ist lösbar, probier es nochmal!</p>
       <div class="btns"><button class="btn primary" data-a="again">Level wiederholen</button>${canBack ? '<button class="btn" data-a="back">Letzten Zug zurücknehmen <small>gratis</small></button>' : ''}<button class="btn" data-a="map">Beenden</button></div>`, {
       back: () => { P.stats = before; closeOverlay(); B.takeBack(); }, // the round goes on, so it is not lost yet
-      again: () => startLevel(n), map: () => levelMap(),
+      again: () => startLevel(n), map: () => levelMap(n),
     });
     return;
   }
@@ -136,21 +136,24 @@ function onSingleEnd(reason, res) {
       ${worldDone ? `<div class="reward">Welt ${w + 1} abgeschlossen! Weiter geht's in ${esc(WORLDS[(w + 1) % WORLDS.length].name)}.</div>` : ''}
       <div class="btns"><button class="btn primary" data-a="next">Weiter zu Level ${n + 1}</button>
       <div class="row"><button class="btn" data-a="again">Nochmal</button><button class="btn" data-a="map">Karte</button></div></div>`, {
-      next: () => startLevel(n + 1), again: () => startLevel(n), map: () => levelMap(),
+      next: () => startLevel(n + 1), again: () => startLevel(n), map: () => levelMap(firstWin ? n + 1 : n),
     });
   }, 1100);
 }
 
 // ---------------------------------------------------------------- daily challenge
 const DAILY_ROUND = 6;
+// 90 seconds instead of 110 since version 5.3.0. The day has to be after the release: on one day everybody gets the same time.
+const DAILY_90_FROM = '2026-12-30';
+const dailyTime = (day) => (day >= DAILY_90_FROM ? 90 : rules(DAILY_ROUND).time);
 function dailyIndex(day = today()) { return Math.round((new Date(day) - new Date(DAILY_START)) / 864e5); }
 function dailySeed(day = today()) { const i = dailyIndex(day); return DAILY[((i % DAILY.length) + DAILY.length) % DAILY.length]; }
 
 function dailyScreen() {
   const day = today();
   const done = P.daily[day] !== undefined;
-  const r = rules(DAILY_ROUND);
-  dialog(`<h2>Tägliche Challenge</h2><p class="weekwin" id="weekwin">Wochensieger wird geladen …</p><p>Heute für alle die gleichen Karten. Ohne Tipps, Joker und Zurück, mit ${r.time} Sekunden Zeit. Gewertet wird dein <b>erster Versuch</b> des Tages.</p>
+  dialog(`<h2>Tägliche Challenge</h2><p class="weekwin" id="weekwin">Wochensieger wird geladen …</p>
+    ${facts([['cards', 'Für alle die gleichen Karten'], ['clock', `${dailyTime(day)} Sekunden Zeit, ohne Helfer`], ['star', 'Nur dein erster Versuch zählt']])}
     ${done ? `<div class="reward">Heute schon gespielt: ${fmt(P.daily[day])} Punkte</div>` : ''}
     <div class="statgrid"><div><b>${P.stats.dailyStreak}</b><span>Tage in Folge</span></div><div><b>${fmt(P.stats.dailyBest)}</b><span>Bester Tag</span></div></div>
     <div class="btns"><button class="btn primary" data-a="go">${done ? 'Nochmal spielen (zählt nicht)' : 'Challenge starten'}</button>
@@ -178,7 +181,7 @@ function startDaily() {
   applyTheme(world);
   closeOverlay();
   B.startRound({
-    mode: 'daily', label: `Daily ${day.slice(8)}.${day.slice(5, 7)}.`, level: 99, seed: dailySeed(day), round: DAILY_ROUND, helpers: false, timed: true,
+    mode: 'daily', label: `Daily ${day.slice(8)}.${day.slice(5, 7)}.`, level: 99, seed: dailySeed(day), round: DAILY_ROUND, helpers: false, timed: true, time: dailyTime(day),
     world, controlsHTML: '',
     onEnd: (reason, res) => {
       const g = B.T.game;
@@ -246,12 +249,14 @@ export async function ensureName(why = '') {
   return P.name;
 }
 
-function levelMap() {
+// focus: the level whose world is shown first. From the main menu it is always the furthest one, also while an old level is still open.
+function levelMap(focus = P.unlocked) {
   const fromGame = inGame() && !app.classList.contains('title-mode');
   B.pause();
   if (!fromGame) applyTheme('home');
   const next = P.current ? P.current.level : P.unlocked;
   const total = Math.max(LEVELS.length, Math.ceil(P.unlocked / 10) * 10);
+  const fw = Math.floor((focus - 1) / 10);
   let html = '';
   for (let w = 0; w < total / 10; w++) {
     const t = w % WORLDS.length;
@@ -261,7 +266,7 @@ function levelMap() {
       cells += `<button class="lv${locked ? ' locked' : ''}${n === P.unlocked ? ' cur' : ''}" data-l="${n}">${locked ? '<svg class="lk"><use href="#i-lock"/></svg>' : n}
         ${locked ? '' : `<span class="st">${starsHTML(s)}</span>`}</button>`;
     }
-    html += `<section class="world" style="--wc:${WORLDS[t].color};background-image:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.55)),url(assets/img/bg-w${t + 1}.svg)"><h3><span>Welt ${w + 1} · ${WORLDS[t].name}</span><small>★ ${worldStars(w)}/30 · ${fmt(worldTotal(w))}</small></h3><div class="grid">${cells}</div></section>`;
+    html += `<section class="world${Math.abs(w - fw) < 3 ? ' near' : ''}" data-world="${w}" style="--wc:${WORLDS[t].color};background-image:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.55)),url(assets/img/bg-w${t + 1}.svg)"><h3><span>Welt ${w + 1} · ${WORLDS[t].name}</span><small>★ ${worldStars(w)}/30 · ${fmt(worldTotal(w))}</small></h3><div class="grid">${cells}</div></section>`;
   }
   overlay.className = '';
   overlay.innerHTML = `<div class="panel-screen"><header><button class="hbtn" data-a="back" aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2>Einzelspieler</h2></header><div class="scroll">${html}</div>
@@ -275,8 +280,17 @@ function levelMap() {
     audio.unlockAudio(); audio.sfx.click();
     open(n);
   }));
-  const cur = $(`.lv[data-l="${next}"]`, overlay);
-  if (cur) cur.scrollIntoView({ block: 'center' });
+  const scroll = $('.scroll', overlay), sec = $(`[data-world="${fw}"]`, scroll);
+  const show = () => { // the world in the middle
+    const a = scroll.getBoundingClientRect(), b = sec.getBoundingClientRect();
+    scroll.scrollTop += b.top - a.top - Math.max(8, (a.height - b.height) / 2);
+  };
+  // once more after the first pictures: worlds further up only have a guessed height until then
+  let touched = false;
+  scroll.addEventListener('pointerdown', () => { touched = true; }, { once: true });
+  scroll.addEventListener('wheel', () => { touched = true; }, { once: true, passive: true });
+  show();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!touched && scroll.isConnected) show(); }));
 }
 
 function pauseMenu() {
@@ -293,7 +307,7 @@ function pauseMenu() {
     go: () => { closeOverlay(); B.resume(); },
     restart: () => { P.spells = { ...B.T.game.spells }; startLevel(level); },
     give: () => { closeOverlay(); B.end('stuck'); },
-    map: () => levelMap(), howto: () => howto(0, false, pauseMenu), settings: () => settings(pauseMenu), home: () => titleScreen(),
+    map: () => levelMap(level), howto: () => howto(0, false, pauseMenu), settings: () => settings(pauseMenu), home: () => titleScreen(),
   });
 }
 $('#btn-menu').onclick = () => { audio.unlockAudio(); audio.sfx.click(); pauseMenu(); };
@@ -305,7 +319,7 @@ function settings(back) {
     <label><span>Spielername<small>${P.name ? esc(P.name) : 'noch keiner'}</small></span><button class="btn sm" data-a="name">Ändern</button></label>
     ${row('sound', 'Soundeffekte', 'Sanfte magische Klänge')}${row('music', 'Musik', 'Ruhige Hintergrundmusik')}
     ${row('vibrate', 'Vibration', 'Ab Kombo 3, leicht (nicht auf iPhones)')}${row('fx', 'Effekte', 'Partikel und Feuerwerk')}
-    ${row('fast', 'Schnelle Animationen', 'Für flottes Spielen')}${row('autohint', 'Automatische Tipps', 'Nur in den ersten 3 Leveln')}</div>
+    ${row('fast', 'Schnelle Animationen', 'Für flottes Spielen')}</div>
     <div class="btns"><button class="btn primary" data-a="back">Fertig</button><button class="btn" data-a="howto">Anleitung</button><button class="btn" data-a="bak">Spielstand sichern</button><button class="btn" data-a="restore">Spielstand wiederherstellen</button><button class="btn quiet" data-a="reset">Spielstand zurücksetzen</button></div>
     <div class="version">Version ${VERSION}</div><button class="admlink" data-a="admin">Admin</button>`, {
     bak: () => backup.backupScreen(() => settings(back)), restore: () => backup.restoreScreen(() => settings(back)), admin: () => admin.open(() => settings(back)),
@@ -325,23 +339,36 @@ function applySettings() {
   app.classList.toggle('fast', s.fast);
 }
 
+// A small piece of the table: two open cards in front of a covered one, below them the 7 and the stock.
+const demoCard = (cls, id) => `<div class="card ${cls} ${id === undefined ? 'down' : isRed(id) ? 'red' : 'blk'}"><div class="ci"><div class="cf">${id === undefined ? '' : B.faceHTML(id)}</div><div class="cb"></div></div></div>`;
+const DEMO = `<div class="demo" role="img" aria-label="Auf der Ablage liegt eine 7. Die 6 und die 8 passen beide darauf.">${demoCard('d-top')}${demoCard('d-six', 18)}${demoCard('d-eight', 46)}${demoCard('d-stock')}${demoCard('d-seven', 6)}
+  <svg class="arrows" viewBox="0 0 300 236"><path d="M138 152C131 143 124 137 115 129M114 141l-1-14 14 1M162 152c7-9 14-15 23-23M173 128l14-1-1 14"/></svg>
+  <span class="t-six">eins<br>niedriger</span><span class="t-eight">eins<br>höher</span><span class="t-stock">Stapel</span><span class="t-seven">Ablage</span></div>`;
 const HOWTO = [
-  `<h4>Ziel</h4><p>Räume alle 28 Karten von den drei Türmen ab, bevor die Zeit abläuft.</p>
-   <h4>So geht's</h4><p>Tippe eine offene Karte an, die <b>um eins höher oder niedriger</b> ist als eine offene Karte unten. Farbe ist egal. Ass und König passen auch zusammen (K → A → 2).</p>
-   <div class="demo"><div class="mini">7</div>→<div class="mini r">6</div>oder<div class="mini">8</div></div>`,
-  `<h4>Kombos öffnen Karten</h4><p>Ab <b>Kombo 3</b> klappt eine <b>zweite Karte</b> aus dem Stapel auf, ab <b>Kombo 10</b> eine <b>dritte</b>. Du kannst dann auf alle offenen Karten spielen.</p>
-   <p>Tippst du auf den Stapel, verschwinden die Extra-Karten wieder und die Kombo ist vorbei.</p>
-   <h4>Fehlklick</h4><p>Eine Karte, die nirgends passt, kostet Punkte (Level 1: −5.000 bis Level 10: −50.000). Die Kombo bleibt.</p>`,
-  `<h4>Punkte</h4><p>Je weiter du in einer Welt kommst, desto mehr Punkte gibt es pro Karte. Dazu kommen:</p>
-   <p>• Bonus fürs Abschließen: 125.000 bis 600.000<br>• <b>100.000</b> für jede Karte, die im Stapel übrig bleibt<br>• Restzeit wird in Punkte umgewandelt<br>• Jeder befreite Turm gibt Extra-Punkte</p>`,
-  `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück. Geht nichts mehr, darfst du den letzten Zug gratis zurücknehmen.</p>
-   <p>Du startest mit 3 von jeder Sorte. Für jedes neu geschaffte Level gibt es einen zufälligen dazu, auch wenn du in einem alten Level mehr Sterne schaffst als vorher. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
-   <h4>Welten</h4><p>30 Welten mit je 10 Leveln, von Sonnenaufgang bis zum Drachenhort. Jedes Level ist garantiert lösbar.</p>
-   <h4>Multiplayer & Daily</h4><p>Dort gibt es keine Hilfen: alle spielen die gleichen Karten, nur Können zählt.</p>`,
+  () => `<h4>So spielst du</h4><div class="split">${DEMO}<div><p><b>Auf die 7 passen die 6 und die 8.</b> Immer eins niedriger oder eins höher, die Farbe ist egal. Das Ass passt auf die 2 und auf den König.</p>
+    <p>Passt nichts, tippe auf den Stapel.</p><p>Räume alle Karten ab, bevor die Zeit abläuft.</p></div></div>`,
+  () => `<h4>Kombos und Punkte</h4>${facts([
+    ['cards', 'Kombo 3 und 10', 'Je eine Extra-Karte klappt auf. Du kannst auf alle offenen spielen.'],
+    ['undo', 'Stapel antippen', 'Beendet die Kombo, die Extra-Karten verschwinden.'],
+    ['warn', 'Fehlklick', 'Kostet Punkte, die Kombo bleibt.'],
+    ['trophy', 'Runde geschafft', 'Bringt 125.000 bis 600.000 Punkte.'],
+    ['star', 'Karten übrig im Stapel', 'Je 100.000 Punkte und mehr Sterne.'],
+    ['clock', 'Restzeit', 'Jede Sekunde bringt Punkte.']])}`,
+  () => `<h4>Helfer im Einzelspieler</h4>${facts([
+    ['blitz', 'Blitz', 'Zerstört eine offene Karte deiner Wahl.'],
+    ['joker', 'Joker', 'Auf ihn passt jede Karte.'],
+    ['shuffle', 'Mischen', 'Mischt verdeckte Karten und Stapel neu.'],
+    ['undo', 'Zurück', 'Nimmt deinen letzten Zug zurück.'],
+    ['hint', 'Tipp', 'Zeigt dir einen Zug, 3-mal pro Level.']])}
+    <p class="note">Zum Start hast du 3 von jedem. Ein neues Level oder mehr Sterne bringen einen zufälligen Helfer dazu.</p>`,
+  () => `<h4>Spielarten</h4>${facts([
+    ['cards', 'Einzelspieler', `${WORLDS.length} Welten mit je 10 Leveln. Jedes ist lösbar.`],
+    ['users', 'Multiplayer', '2 bis 10 Spieler, 10 Runden, gleiche Karten, keine Helfer.'],
+    ['cal', 'Tägliche Challenge', 'Für alle die gleichen Karten. Dein erster Versuch zählt.']])}`,
 ];
 function howto(page = 0, first = false, back = null) {
   const last = page === HOWTO.length - 1;
-  dialog(`<h2>${first ? 'Willkommen!' : 'Anleitung'}</h2><div class="howto">${HOWTO[page]}<div class="pg">${page + 1} / ${HOWTO.length}</div></div>
+  dialog(`<h2>${first ? 'Willkommen!' : 'Anleitung'}</h2><div class="howto">${HOWTO[page]()}<div class="pg">${page + 1} / ${HOWTO.length}</div></div>
     <div class="btns"><div class="row">${page > 0 ? '<button class="btn" data-a="prev">Zurück</button>' : ''}
     <button class="btn primary" data-a="next">${last ? (first ? "Los geht's!" : 'Fertig') : 'Weiter'}</button></div></div>`, {
     prev: () => howto(page - 1, first, back),

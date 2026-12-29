@@ -5,7 +5,7 @@ import { TIERS, tierOf, gemFor, winsText } from './gems.js';
 import { rules, Game, parseLog } from './engine.js';
 import * as audio from './audio.js';
 import * as fx from './fx.js';
-import { $, $$, fmt, fmtTime, esc, dialog, bind, toast, closeOverlay, ask } from './ui.js';
+import { $, $$, fmt, fmtTime, esc, dialog, bind, toast, closeOverlay, ask, facts } from './ui.js';
 import { P, save, today, localMp } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
@@ -101,7 +101,7 @@ export const shouldRejoin = () => !!P.mpLobby && !!P.name && Date.now() - (P.mpS
 export async function home() {
   const name = await H.ensureName('Unter diesem Namen sehen dich die anderen Spieler.');
   if (!name) return H.titleScreen();
-  dialog(`<h2>Multiplayer</h2><p>Spiele mit 2 bis 10 Freunden in einer privaten Lobby. Alle haben die gleichen Karten, über 10 Runden, und die Zeit wird immer knapper. Wer zu wenig Punkte hat, scheidet nach und nach aus.</p>
+  dialog(`<h2>Multiplayer</h2>${facts([['users', '2 bis 10 Spieler, gleiche Karten'], ['clock', '10 Runden mit immer weniger Zeit'], ['trophy', 'Wer hinten liegt, scheidet aus']])}
     <div class="reward">Du spielst als <b>${esc(name)}</b></div>
     <div class="btns"><button class="btn primary" data-a="create">Lobby erstellen</button><button class="btn" data-a="join">Lobby beitreten</button>
     ${P.mpLobby ? `<button class="btn" data-a="rejoin">Zurück in „${esc(P.mpLobby)}“</button>` : ''}

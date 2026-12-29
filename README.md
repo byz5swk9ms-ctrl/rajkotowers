@@ -7,7 +7,7 @@ Magisches Karten-Solitär für Browser und Handy (installierbare Web-App / PWA).
 ## Regeln
 Räume alle 28 Karten der drei Türme ab. Eine offene Karte darf auf die Ablage, wenn sie um eins höher oder niedriger ist
 (Ass ↔ König geht rundherum). Passt nichts, ziehst du vom Stapel.
-Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jeder Sorte, danach 2 bis 3 zufällige pro 10 neu geschaffte Level.
+Helfer (nur Einzelspieler): Joker, Blitz, Mischen, Zurück. Zum Start 3 von jeder Sorte, danach einen zufälligen für jedes neu geschaffte Level und für jedes alte mit mehr Sternen als vorher.
 
 ## Aufbau
 - `index.html`, `css/`, `js/` – das komplette Spiel, kein Build-Schritt nötig

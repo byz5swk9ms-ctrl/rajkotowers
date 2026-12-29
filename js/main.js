@@ -6,13 +6,13 @@ import * as fx from './fx.js';
 import { WORLDS, applyWorld } from './themes.js';
 import { LOGO } from './logo.js';
 import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask, starsHTML } from './ui.js';
-import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset } from './profile.js';
+import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, nextGift, wasReset } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.1.0';
+export const VERSION = '5.1.1';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -112,7 +112,8 @@ function onSingleEnd(reason, res) {
   if (stars === 3 && prev < 3) P.stats.threeStars++;
   const firstWin = n >= P.unlocked;
   P.unlocked = Math.max(P.unlocked, n + 1);
-  const gift = firstWin ? giftFor(n) : null;
+  // one helper for every new level; an old one brings another only with more stars than before, so it can't be farmed
+  const gift = firstWin || stars > prev ? nextGift() : null;
   if (gift) P.spells[gift]++;
   if (improved) {
     const tot = worldTotal(w);
@@ -128,7 +129,7 @@ function onSingleEnd(reason, res) {
     dialog(`<h2>${firstWin ? 'Level geschafft!' : 'Geschafft!'}</h2><div class="stars">${starsHTML(stars)}</div>
       <p>${stars < 3 ? `Für ${stars + 1} Sterne: mindestens ${stars === 1 ? n2 : n3} Karten im Stapel übrig lassen.` : 'Perfekt gespielt!'}${improved ? ' Neuer Rekord für dieses Level!' : ''}</p>
       ${breakdownHTML(res, g)}
-      ${gift ? `<div class="reward gift"><svg><use href="#i-${gift}"/></svg><span>Helfer gefunden: <b>+1 ${HELPER_NAMES[gift]}</b></span></div>` : ''}
+      ${gift ? `<div class="reward gift"><svg><use href="#i-${gift}"/></svg><span>${firstWin ? 'Helferbonus' : 'Mehr Sterne! Helferbonus'}: <b>+1 ${HELPER_NAMES[gift]}</b></span></div>` : ''}
       ${worldDone ? `<div class="reward">Welt ${w + 1} abgeschlossen! Weiter geht's in ${esc(WORLDS[(w + 1) % WORLDS.length].name)}.</div>` : ''}
       <div class="btns"><button class="btn primary" data-a="next">Weiter zu Level ${n + 1}</button>
       <div class="row"><button class="btn" data-a="again">Nochmal</button><button class="btn" data-a="map">Karte</button></div></div>`, {
@@ -329,7 +330,7 @@ const HOWTO = [
   `<h4>Punkte</h4><p>Je weiter du in einer Welt kommst, desto mehr Punkte gibt es pro Karte. Dazu kommen:</p>
    <p>• Bonus fürs Abschließen: 125.000 bis 600.000<br>• <b>100.000</b> für jede Karte, die im Stapel übrig bleibt<br>• Restzeit wird in Punkte umgewandelt<br>• Jeder befreite Turm gibt Extra-Punkte</p>`,
   `<h4>Helfer (nur Einzelspieler)</h4><p><b>Joker</b> passt auf alles. <b>Blitz</b> zerstört eine offene Karte. <b>Mischen</b> mischt die verdeckten Karten neu. <b>Zurück</b> nimmt einen Zug zurück. Geht nichts mehr, darfst du den letzten Zug gratis zurücknehmen.</p>
-   <p>Du startest mit 3 von jeder Sorte. Neue sind selten: In je 10 Leveln sind 2 bis 3 zufällige Helfer versteckt. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
+   <p>Du startest mit 3 von jeder Sorte. Für jedes neu geschaffte Level gibt es einen zufälligen dazu, auch wenn du in einem alten Level mehr Sterne schaffst als vorher. Den <b>Tipp</b> gibt es 3-mal pro Level.</p>
    <h4>Welten</h4><p>30 Welten mit je 10 Leveln, von Sonnenaufgang bis zum Drachenhort. Jedes Level ist garantiert lösbar.</p>
    <h4>Multiplayer & Daily</h4><p>Dort gibt es keine Hilfen: alle spielen die gleichen Karten, nur Können zählt.</p>`,
 ];

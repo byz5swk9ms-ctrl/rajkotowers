@@ -12,7 +12,7 @@ import * as net from './net.js';
 import * as MP from './mp.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.0.0';
+export const VERSION = '5.0.1';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -43,9 +43,10 @@ export function applyTheme(w) {
 let level = 1;
 function persistSingle() {
   const g = B.T.game;
-  if (!g || !B.T.cfg || B.T.cfg.mode !== 'single') return;
+  // A finished round is already saved. Its game does not know the helper won with it and would overwrite it.
+  if (!g || !B.T.cfg || B.T.cfg.mode !== 'single' || B.T.ended) return;
   P.spells = { ...g.spells };
-  P.current = B.T.ended ? null : { level, game: g.toJSON() };
+  P.current = { level, game: g.toJSON() };
   save();
 }
 let saveT = 0;

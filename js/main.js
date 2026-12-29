@@ -6,13 +6,13 @@ import * as fx from './fx.js';
 import { WORLDS, applyWorld } from './themes.js';
 import { LOGO } from './logo.js';
 import { $, $$, fmt, esc, dialog, bind, toast, closeOverlay, ask, starsHTML } from './ui.js';
-import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset, wasRefilled } from './profile.js';
+import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, giftFor, wasReset } from './profile.js';
 import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.0.0';
+export const VERSION = '5.0.1';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -43,9 +43,10 @@ export function applyTheme(w) {
 let level = 1;
 function persistSingle() {
   const g = B.T.game;
-  if (!g || !B.T.cfg || B.T.cfg.mode !== 'single') return;
+  // A finished round is already saved. Its game does not know the helper won with it and would overwrite it.
+  if (!g || !B.T.cfg || B.T.cfg.mode !== 'single' || B.T.ended) return;
   P.spells = { ...g.spells };
-  P.current = B.T.ended ? null : { level, game: g.toJSON() };
+  P.current = { level, game: g.toJSON() };
   save();
 }
 let saveT = 0;
@@ -470,6 +471,5 @@ if (lobbyParam) {
 } else if (MP.shouldRejoin()) MP.rejoin();
 else titleScreen();
 if (wasReset) { save(); toast('Neue Version 3.0: Alle Fortschritte starten wieder bei null.', 6000); }
-else if (wasRefilled) toast('Geschenk für dich: Alle deine Helfer sind auf 5 aufgefüllt.', 6000);
 
 window.__rt = { B, P: () => P, startLevel, titleScreen, MP, net, MP_state: () => MP.debugState() };

@@ -395,19 +395,22 @@ function showEmoji(p) {
   if (typeof p.emo.x === 'string' && p.emo.x.trim()) return showSay(p, p.emo.x.slice(0, SAY_MAX));
   floatEmoji(p.n, p.emo.e);
 }
-// Smileys always float up from the bottom. During a round they start at the lower edge and stay below the towers, in
-// landscape in the column with the open cards. Taps go through them.
+// Smileys always float up from the bottom. During a round they stay below the towers and beside the open card, over the
+// face-down stock on the left or the mostly empty last slot on the right (landscape: below the open card). Taps go
+// through them.
 function floatEmoji(n, e) {
   const el = document.createElement('div'), G = cardsOnScreen() && B.T.G;
-  let from = 12, width = 70;
   el.className = 'emobubble';
+  el.style.left = (12 + Math.random() * 70) + '%';
   if (G) {
-    const st = $('#stage').getBoundingClientRect(), low = st.top + (G.side ? G.top : Math.max(...G.tab.map((t) => t.y)) + G.ch);
+    const st = $('#stage').getBoundingClientRect(), size = 72, chp = G.ch * G.ps, last = G.piles[G.piles.length - 1];
+    const low = G.side ? G.piles[0].y + chp : Math.max(...G.tab.map((t) => t.y)) + G.ch;
+    const lanes = G.side ? [[G.ctrlW + 4, G.W - size]] : [[4, G.stock.x + G.cw * G.ps - size + 8], [last.x + 6, G.W - size]];
+    const [from, to] = lanes[Math.floor(Math.random() * lanes.length)];
     el.classList.add('game');
-    el.style.setProperty('--rise', `${Math.round(Math.max(40, Math.min(220, st.bottom - low - 90)))}px`);
-    if (G.side) { from = (st.left + G.ctrlW) / innerWidth * 100; width = 93 - from; }
+    el.style.setProperty('--rise', `${Math.round(Math.max(40, Math.min(220, st.height - low - 90)))}px`);
+    el.style.left = `${Math.round(st.left + from + Math.random() * Math.max(0, to - from))}px`;
   }
-  el.style.left = (from + Math.random() * width) + '%';
   el.innerHTML = `<span>${esc(e)}</span><small>${esc(n)}</small>`;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 2600);

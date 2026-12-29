@@ -71,10 +71,11 @@ const fail = (m) => { console.error('FEHLER', SC, m); process.exit(1); };
         document.querySelectorAll('.emobubble').forEach((x) => x.remove());
         const G = __rt.B.T.G, y = Math.max(...G.tab.map((t) => t.y)) + G.ch + document.getElementById('stage').getBoundingClientRect().top; let top = 1e9, first = 0;
         __rt.MP.testEmoji(from, '😎'); const el = document.querySelector('.emobubble');
+        const c = G.piles[0], q = el.getBoundingClientRect(), beside = q.right <= c.x + 6 || q.left >= c.x + G.cw * G.ps - 6; // the open card stays readable
         for (const t0 = Date.now(); Date.now() - t0 < 2300;) { const b = el.getBoundingClientRect(); first = first || b.top; top = Math.min(top, b.top); await new Promise((s) => setTimeout(s, 50)); }
-        return { up: first - top, free: top - y, says: document.querySelectorAll('#says .say b').length && [...document.querySelectorAll('#says .say b')].some((x) => x.textContent === '😎') };
+        return { beside, up: first - top, free: top - y, says: document.querySelectorAll('#says .say b').length && [...document.querySelectorAll('#says .say b')].some((x) => x.textContent === '😎') };
       }, NAMES[0]);
-      if (low.up < 40 || low.free < 0 || low.says) fail('Smiley im Spiel: ' + JSON.stringify(low));
+      if (!low.beside || low.up < 40 || low.free < 0 || low.says) fail('Smiley im Spiel: ' + JSON.stringify(low));
     }
     if (SC === 'host' && r === 2) { await alive[0].context().close(); alive = alive.slice(1); act = act.slice(1); }
     if ((SC === 'leave' || SC === 'stop') && r === 3) { await act[1].evaluate(() => __rt.MP.menu()); await act[1].tap('[data-a=leave]'); await act[1].tap('[data-a=yes]'); alive = alive.filter((p) => p !== act[1]); act = act.filter((p) => alive.includes(p));

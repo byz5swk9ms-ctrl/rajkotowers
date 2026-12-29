@@ -584,3 +584,20 @@ body:is([data-world="23"], [data-world="24"], [data-world="25"], [data-world="26
 .weekwin svg { flex: none; width: 24px; height: 24px; color: var(--accent); }
 .weekwin b { color: var(--accent); }
 .weekwin small { display: block; font-size: 12px; opacity: .8; }
+/* backup code, admin */
+.code { margin: 14px 0; padding: 14px 8px; border-radius: 16px; border: 1.5px dashed var(--accent); color: var(--title); font: 800 21px ui-monospace, Menlo, monospace; letter-spacing: .5px; -webkit-user-select: text; user-select: text; }
+.code.small { margin: 8px 0; padding: 8px; font-size: 16px; }
+.dlg .err { min-height: 20px; margin: 8px 0 0; color: #ff9a9a; font-size: 14px; }
+.admlink { display: block; margin: 10px auto 0; padding: 10px 24px; border: 0; background: none; color: var(--sub); font: 700 12px var(--fui); opacity: .7; }
+.publog { max-height: 46vh; overflow-y: auto; margin: 12px 0; text-align: left; }
+.adm .all { width: 100%; margin: 8px 0 12px; }
+.aplayer, .alog { padding: 12px; margin-bottom: 8px; border-radius: 16px; background: rgba(127, 127, 127, .12); }
+.aplayer small, .alog small { font-size: 12px; font-weight: 600; color: var(--sub); }
+.ahead, .alog { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ahead > div, .alog > div { min-width: 0; } .ahead b, .alog b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+.alog span { flex: none; max-width: 50%; text-align: right; font-size: 14px; color: var(--accent); }
+.acode { display: flex; width: 100%; align-items: center; justify-content: space-between; margin: 8px 0 6px; padding: 9px 12px; border: 1px dashed var(--pline); border-radius: 12px; background: none; color: var(--text); font: 700 15px ui-monospace, Menlo, monospace; }
+.acode small { font-family: var(--fui); }
+.steps > div { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: 16px; }
+.steps svg { width: 24px; height: 24px; } .steps span { flex: 1; text-align: left; } .steps b { width: 28px; text-align: center; font-size: 19px; }
+.steps button { width: 44px; height: 44px; border-radius: 14px; border: 1.5px solid var(--pline); background: rgba(127, 127, 127, .15); color: var(--text); font: 800 22px var(--fui); }

@@ -10,9 +10,11 @@ import { P, save, reset, today, worldTotal, worldStars, localWorld, localDaily, 
 import * as B from './board.js';
 import * as net from './net.js';
 import * as MP from './mp.js';
+import * as backup from './backup.js';
+import * as admin from './admin.js';
 import { TIERS, tierOf, gemSVG, gemFor, winsText } from './gems.js';
 
-export const VERSION = '5.1.1';
+export const VERSION = '5.2.0';
 const app = $('#app'), overlay = $('#overlay');
 let deferredInstall = null, updateReady = false;
 
@@ -84,6 +86,7 @@ export function recordStats(g, won, total = g.score) {
   st.cards += g.cleared; st.misses += g.misses; st.time += Math.round(g.elapsed);
   st.bestStreak = Math.max(st.bestStreak, g.bestStreak);
   st.bestRound = Math.max(st.bestRound, total); st.totalScore += total;
+  backup.soon();
 }
 
 function onSingleEnd(reason, res) {
@@ -189,7 +192,7 @@ function startDaily() {
         st.lastDaily = day;
         st.dailyBest = Math.max(st.dailyBest, res.total);
         localDaily(day, res.total);
-        if (P.name) net.submitScore('daily', day, P.name, res.total);
+        if (P.name) net.submitScore('daily', day, P.name, res.total, { p: P.pid });
       }
       save();
       res.won ? audio.sfx.win() : audio.sfx.lose();
@@ -221,6 +224,7 @@ export function titleScreen() {
     <button class="mode slim" data-a="daily"><svg><use href="#i-cal"/></svg><span><b>Tägliche Challenge</b></span><small>${dailyDone ? 'gespielt ✓' : 'neu'}</small></button>
     <nav class="dock"><button data-a="lb"><svg><use href="#i-trophy"/></svg>Bestenlisten</button><button data-a="stats"><svg><use href="#i-stats"/></svg>Statistik</button><button data-a="settings"><svg><use href="#i-gear"/></svg>Einstellungen</button></nav>
     ${deferredInstall ? '<button class="btn quiet" data-a="install">App installieren</button>' : ''}${iosInstallHint()}</div></div>`;
+  backup.takeGifts();
   bind({
     map: () => levelMap(), daily: () => dailyScreen(), mp: () => MP.home(), stats: () => statsScreen(), lb: () => leaderboards(),
     settings: () => settings(titleScreen), rejoin: () => MP.rejoin(),
@@ -238,7 +242,7 @@ export async function ensureName(why = '') {
   if (P.name) return P.name;
   const n = await ask('Wie heißt du?', why || 'Dein Name erscheint in Bestenlisten und im Multiplayer.', { placeholder: 'Spielername', max: 16 });
   if (!n) return null;
-  P.name = n.slice(0, 16); save(); syncWorlds();
+  P.name = n.slice(0, 16); save(); syncWorlds(); backup.soon();
   return P.name;
 }
 
@@ -302,10 +306,11 @@ function settings(back) {
     ${row('sound', 'Soundeffekte', 'Sanfte magische Klänge')}${row('music', 'Musik', 'Ruhige Hintergrundmusik')}
     ${row('vibrate', 'Vibration', 'Ab Kombo 3, leicht (nicht auf iPhones)')}${row('fx', 'Effekte', 'Partikel und Feuerwerk')}
     ${row('fast', 'Schnelle Animationen', 'Für flottes Spielen')}${row('autohint', 'Automatische Tipps', 'Nur in den ersten 3 Leveln')}</div>
-    <div class="btns"><button class="btn primary" data-a="back">Fertig</button><button class="btn" data-a="howto">Anleitung</button><button class="btn quiet" data-a="reset">Spielstand zurücksetzen</button></div>
-    <div class="version">Version ${VERSION}</div>`, {
+    <div class="btns"><button class="btn primary" data-a="back">Fertig</button><button class="btn" data-a="howto">Anleitung</button><button class="btn" data-a="bak">Spielstand sichern</button><button class="btn" data-a="restore">Spielstand wiederherstellen</button><button class="btn quiet" data-a="reset">Spielstand zurücksetzen</button></div>
+    <div class="version">Version ${VERSION}</div><button class="admlink" data-a="admin">Admin</button>`, {
+    bak: () => backup.backupScreen(() => settings(back)), restore: () => backup.restoreScreen(() => settings(back)), admin: () => admin.open(() => settings(back)),
     back: () => back(), howto: () => howto(0, false, () => settings(back)),
-    name: async () => { const n = await ask('Spielername', '', { value: P.name, max: 16 }); if (n) { P.name = n.slice(0, 16); save(); net.renameEverywhere(P.name); syncWorlds(); } settings(back); },
+    name: async () => { const n = await ask('Spielername', '', { value: P.name, max: 16 }); if (n) { P.name = n.slice(0, 16); save(); net.renameEverywhere(P.name); syncWorlds(); backup.soon(); } settings(back); },
     reset: () => dialog('<h2>Wirklich zurücksetzen?</h2><p>Alle Level, Sterne und Statistiken auf diesem Gerät werden gelöscht.</p><div class="btns"><button class="btn primary" data-a="no">Abbrechen</button><button class="btn" data-a="yes">Ja, alles löschen</button></div>', {
       no: () => settings(back), yes: () => { reset(); B.stopRound(); titleScreen(); },
     }),
@@ -396,9 +401,11 @@ async function syncWorlds() {
   if (!P.name || syncing || !net.online()) return;
   syncing = true;
   for (let w = 0; w < WORLDS.length; w++) {
-    const total = worldTotal(w), key = `${total}|${P.name}`;
-    if (total && P.synced[w] !== key && await net.submitScore('world', `w${w + 1}`, P.name, total)) { P.synced[w] = key; save(); }
+    const total = worldTotal(w), key = `${total}|${P.name}|${P.pid}`;
+    if (total && P.synced[w] !== key && await net.submitScore('world', `w${w + 1}`, P.name, total, { p: P.pid })) { P.synced[w] = key; save(); }
   }
+  const s = P.stats, key = `${s.mpBest}|${P.name}|${P.pid}`; // the best match, for the player id
+  if (s.mpBest && P.synced.mp !== key && await net.submitScore('mp', 'best', P.name, s.mpBest, { w: s.mpWins, p: P.pid })) { P.synced.mp = key; save(); }
   syncing = false;
 }
 
@@ -444,7 +451,7 @@ export async function leaderboards(cat = null, day = null) {
     return;
   }
   const extra = (r) => (st.cat === 'mp' && r.w ? `${r.w} ${r.w === 1 ? 'Sieg' : 'Siege'}` : r.worlds ? `${r.worlds} ${r.worlds === 1 ? 'Welt' : 'Welten'}` : '');
-  list.innerHTML = rows.map((r, i) => `<div class="lbrow${r.uid === net.myUid() ? ' me' : ''}${i < 3 ? ` t${i + 1}` : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${st.cat === 'mp' ? gemFor(r.w) : ''}${esc(r.n)}${extra(r) ? `<small>${extra(r)}</small>` : ''}</span><b>${fmt(r.s)}</b></div>`).join('');
+  list.innerHTML = rows.map((r, i) => `<div class="lbrow${r.uid === net.myUid() || r.p === P.pid ? ' me' : ''}${i < 3 ? ` t${i + 1}` : ''}"><span class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${st.cat === 'mp' ? gemFor(r.w) : ''}${esc(r.n)}${extra(r) ? `<small>${extra(r)}</small>` : ''}</span><b>${fmt(r.s)}</b></div>`).join('');
 }
 
 // ---------------------------------------------------------------- PWA
@@ -475,8 +482,8 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 applySettings();
 fx.resizeFx();
 applyTheme('home');
-MP.setup({ applyTheme, titleScreen, ensureName, recordStats });
-net.init().then(syncWorlds);
+MP.setup({ applyTheme, titleScreen, ensureName, recordStats, backup: backup.soon });
+net.init().then((ok) => { if (ok) { syncWorlds(); backup.watchGifts(); backup.soon(4000); } });
 const lobbyParam = new URLSearchParams(location.search).get('lobby');
 if (lobbyParam) {
   const q = new URLSearchParams(location.search); q.delete('lobby');
@@ -486,4 +493,4 @@ if (lobbyParam) {
 else titleScreen();
 if (wasReset) { save(); toast('Neue Version 3.0: Alle Fortschritte starten wieder bei null.', 6000); }
 
-window.__rt = { B, P: () => P, startLevel, titleScreen, MP, net, MP_state: () => MP.debugState() };
+window.__rt = { B, P: () => P, backup, startLevel, titleScreen, MP, net, MP_state: () => MP.debugState() };

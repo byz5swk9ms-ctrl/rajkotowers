@@ -5,6 +5,9 @@ import * as M from './match.js';
 let fb = null, db = null, auth = null, uid = null, offset = 0, readyP = null;
 const EMU = new URLSearchParams(location.search).has('emu');
 
+const CFG = EMU ? { apiKey: 'demo-key', projectId: 'demo-rajkotowers', databaseURL: `http://${location.hostname}:9000/?ns=demo-rajkotowers-default-rtdb` } : firebaseConfig;
+const emulate = (a, d) => { fb.connectAuthEmulator(a, `http://${location.hostname}:9099`, { disableWarnings: true }); fb.connectDatabaseEmulator(d, location.hostname, 9000); };
+
 export const online = () => !!uid;
 export const myUid = () => uid;
 export const serverNow = () => Date.now() + offset;
@@ -14,11 +17,10 @@ export function init() {
   readyP = (async () => {
     try {
       fb = await import('./vendor/firebase.js');
-      const cfg = EMU ? { apiKey: 'demo-key', projectId: 'demo-rajkotowers', databaseURL: `http://${location.hostname}:9000/?ns=demo-rajkotowers-default-rtdb` } : firebaseConfig;
-      const app = fb.initializeApp(cfg);
+      const app = fb.initializeApp(CFG);
       auth = fb.getAuth(app);
       db = fb.getDatabase(app);
-      if (EMU) { fb.connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true }); fb.connectDatabaseEmulator(db, location.hostname, 9000); }
+      if (EMU) emulate(auth, db);
       const cred = await Promise.race([fb.signInAnonymously(auth), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]);
       uid = cred.user.uid;
       fb.onValue(fb.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
@@ -42,16 +44,19 @@ export const watch = (p, cb) => fb.onValue(R(p), (s) => cb(s.val())); // returns
 // not applied locally first: a refused transaction must never flash on screen
 export const tx = (p, fn) => fb.runTransaction(R(p), fn, { applyLocally: false });
 export const ts = () => fb.serverTimestamp();
+// Reads and writes never return while the internet is gone. This gives up after a while (the promise is rejected).
+export const within = (p, ms = 10000) => Promise.race([p, new Promise((_, no) => { setTimeout(no, ms, new Error('timeout')); })]);
 
 // ---------------------------------------------------------------- leaderboards
-// lb/<cat><SEASON>/<key>/<uid> = { n: name, s: score, t: time }
+// lb/<cat><SEASON>/<key>/<uid> = { n: name, s: score, t: time, p: player id }
+// The uid belongs to a device. Whoever restores his progress on a new phone gets a new uid but keeps his player id.
 // A new season starts all global leaderboards from zero for everybody.
 const SEASON = '-s2';
 export async function submitScore(cat, key, name, score, extra = {}) {
   if (!(await init())) return false;
   try {
     await tx(`lb/${cat}${SEASON}/${key}/${uid}`, (cur) => {
-      if (cur && cur.s >= score && cur.n === name && (cur.w || 0) >= (extra.w || 0)) return undefined; // keep the better one
+      if (cur && cur.s >= score && cur.n === name && cur.p === extra.p && (cur.w || 0) >= (extra.w || 0)) return undefined; // keep the better one
       return { n: name, s: Math.max(score, cur ? cur.s : 0), t: Date.now(), ...extra };
     });
     return true;
@@ -63,8 +68,20 @@ export async function topScores(cat, key, limit = 50) {
     const snap = await fb.get(fb.query(R(`lb/${cat}${SEASON}/${key}`), fb.orderByChild('s'), fb.limitToLast(limit)));
     const out = [];
     snap.forEach((c) => { out.push({ uid: c.key, ...c.val() }); });
-    return out.reverse();
+    return onePerPlayer(out.reverse());
   } catch (e) { console.warn(e); return null; }
+}
+// old and new phone of the same player: the better score stays, with the newest name and the most wins
+export const playerOf = (e) => e.p || e.uid;
+function onePerPlayer(list) {
+  const by = new Map();
+  list.forEach((e) => {
+    const a = by.get(playerOf(e));
+    if (!a) { by.set(playerOf(e), e); return; }
+    if (e.t > a.t) { a.t = e.t; a.n = e.n; }
+    if (e.w > (a.w || 0)) a.w = e.w;
+  });
+  return [...by.values()];
 }
 // All worlds added up per player. Built from the lists of the single worlds, so everybody's earlier points count.
 export async function totalScores(worlds) {
@@ -72,7 +89,7 @@ export async function totalScores(worlds) {
   if (lists.every((l) => l === null)) return null;
   const by = {};
   lists.forEach((l) => (l || []).forEach((e) => {
-    const p = by[e.uid] = by[e.uid] || { uid: e.uid, n: e.n, t: 0, s: 0, worlds: 0 };
+    const p = by[playerOf(e)] = by[playerOf(e)] || { uid: e.uid, p: e.p, n: e.n, t: 0, s: 0, worlds: 0 };
     p.s += e.s; p.worlds++;
     if (e.t > p.t) { p.t = e.t; p.n = e.n; }
   }));
@@ -85,7 +102,7 @@ export async function weekWinner(days) {
   if (lists.includes(null)) return null; // a missing day could make the wrong player win
   const by = {};
   lists.forEach((l) => l.forEach((e) => {
-    const p = by[e.uid] = by[e.uid] || { n: e.n, t: 0, s: 0 };
+    const p = by[playerOf(e)] = by[playerOf(e)] || { n: e.n, t: 0, s: 0 };
     p.s += e.s;
     if (e.t > p.t) { p.t = e.t; p.n = e.n; }
   }));
@@ -198,3 +215,30 @@ export async function leaveLobby(key) {
 export function sendReaction(key, r) {
   if (uid) update(`lobbies/${key}/players/${uid}`, { emo: { ...r, t: serverNow() } }).catch(() => {});
 }
+
+// ---------------------------------------------------------------- admin
+// A second login next to the anonymous one, so that the admin's own phone keeps its uid. It ends when the app is closed.
+// The rights come from the database rules alone; this address only turns the user name into what Firebase asks for.
+const ADMIN = { user: 'admin.rajko', mail: 'admin.rajko@rajkotowers.firebaseapp.com' };
+let adm = null;
+export const isAdmin = () => !!adm;
+export async function adminLogin(user, password) {
+  if (user.trim().toLowerCase() !== ADMIN.user) return 'wrong';
+  if (!(await init())) return 'offline';
+  try {
+    if (!adminLogin.app) {
+      const app = fb.initializeApp(CFG, 'admin'), a = fb.initializeAuth(app, { persistence: fb.inMemoryPersistence }), d = fb.getDatabase(app);
+      if (EMU) emulate(a, d);
+      adminLogin.app = { a, d };
+    }
+    await within(fb.signInWithEmailAndPassword(adminLogin.app.a, ADMIN.mail, password), 15000);
+    adm = adminLogin.app;
+    return null;
+  } catch (e) {
+    const c = e.code || '';
+    return /credential|password|user-not-found/.test(c) ? 'wrong' : /too-many/.test(c) ? 'many' : /not-allowed|configuration/.test(c) ? 'setup' : 'offline';
+  }
+}
+export function adminLogout() { if (adm) fb.signOut(adm.a).catch(() => {}); adm = null; }
+export const adminGet = async (p) => (await within(fb.get(fb.ref(adm.d, p)))).val();
+export const adminUpdate = (v) => within(fb.update(fb.ref(adm.d), v));

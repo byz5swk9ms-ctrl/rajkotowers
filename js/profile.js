@@ -18,11 +18,15 @@ const DEFAULTS = () => ({
   synced: {},                // world -> total and name that the leaderboard already has
   refill501: true,           // the helpers were filled up to 5 once with version 5.0.1, new players start with 3
   mpDeals: [],               // multiplayer deals already played on this device, they are not picked again
+  pid: '',                   // player id in the leaderboards, stays the same on a new phone
+  bak: null,                 // backup of the progress: { code, dev, t, h }, see backup.js
+  got: {},                   // presents of the admin that were already added
   current: null, seenHowto: false, mpLobby: null, mpSeen: 0,
 });
 
 let wasRefilled = false;
 export let P = load();
+if (!P.pid) { P.pid = Array.from(crypto.getRandomValues(new Uint32Array(2)), (v) => v.toString(36)).join(''); save(); }
 if (wasRefilled) save(); // at once, so that it happens only one time
 
 function load() {
@@ -49,7 +53,11 @@ function load() {
   } catch { return d; }
 }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* full / private mode */ } }
-export function reset() { const keep = { settings: P.settings, name: P.name }; P = Object.assign(DEFAULTS(), keep); save(); return P; }
+export function reset() { const keep = { settings: P.settings, name: P.name, pid: P.pid, got: P.got }; // the backup stays as it is, a new one starts
+  P = Object.assign(DEFAULTS(), keep); save(); return P; }
+
+// takes over a restored progress, the page is loaded again afterwards
+export function replace(o) { P = Object.assign(DEFAULTS(), o); save(); }
 
 // The helper for a level that was won or improved: a random one, but never the same kind twice in a row.
 export function nextGift() {

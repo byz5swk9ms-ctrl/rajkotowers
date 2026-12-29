@@ -20,6 +20,53 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "codes": {
+      ".read": "auth != null && auth.token.email === 'admin.rajko@rajkotowers.firebaseapp.com'",
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.exists() && $code.matches(/^[A-Z]{4,8}-[A-Z2-9]{4}-[A-Z2-9]{4}$/)",
+        ".validate": "newData.hasChildren(['n', 't', 'dev'])",
+        "n": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "dev": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "t": { ".validate": "newData.val() === now" },
+        "l": { ".validate": "newData.isNumber()" },
+        "s": { ".validate": "newData.isNumber()" },
+        "w": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "saves": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.exists()",
+        ".validate": "newData.hasChildren(['d', 't']) && newData.parent().parent().child('codes').child($code).exists()",
+        "d": { ".validate": "newData.isString() && newData.val().length <= 200000" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "gifts": {
+      ".read": "auth != null && auth.token.email === 'admin.rajko@rajkotowers.firebaseapp.com'",
+      "$code": {
+        ".read": "auth != null",
+        "$id": {
+          ".write": "auth != null && auth.token.email === 'admin.rajko@rajkotowers.firebaseapp.com' && !data.exists() && newData.exists()",
+          ".validate": "newData.child('joker').isNumber() && newData.child('joker').val() >= 0 && newData.child('joker').val() <= 10 && newData.child('joker').val() % 1 === 0 && newData.child('blitz').isNumber() && newData.child('blitz').val() >= 0 && newData.child('blitz').val() <= 10 && newData.child('blitz').val() % 1 === 0 && newData.child('shuffle').isNumber() && newData.child('shuffle').val() >= 0 && newData.child('shuffle').val() <= 10 && newData.child('shuffle').val() % 1 === 0 && newData.child('undo').isNumber() && newData.child('undo').val() >= 0 && newData.child('undo').val() <= 10 && newData.child('undo').val() % 1 === 0 && newData.parent().parent().parent().child('log').child($id).exists() && newData.child('joker').val() === newData.parent().parent().parent().child('log').child($id).child('joker').val() && newData.child('blitz').val() === newData.parent().parent().parent().child('log').child($id).child('blitz').val() && newData.child('shuffle').val() === newData.parent().parent().parent().child('log').child($id).child('shuffle').val() && newData.child('undo').val() === newData.parent().parent().parent().child('log').child($id).child('undo').val()",
+          "$other": { ".validate": "$other.matches(/^(joker|blitz|shuffle|undo)$/)" }
+        }
+      }
+    },
+    "log": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && auth.token.email === 'admin.rajko@rajkotowers.firebaseapp.com' && !data.exists() && newData.exists()",
+        ".validate": "newData.child('joker').isNumber() && newData.child('joker').val() >= 0 && newData.child('joker').val() <= 10 && newData.child('joker').val() % 1 === 0 && newData.child('blitz').isNumber() && newData.child('blitz').val() >= 0 && newData.child('blitz').val() <= 10 && newData.child('blitz').val() % 1 === 0 && newData.child('shuffle').isNumber() && newData.child('shuffle').val() >= 0 && newData.child('shuffle').val() <= 10 && newData.child('shuffle').val() % 1 === 0 && newData.child('undo').isNumber() && newData.child('undo').val() >= 0 && newData.child('undo').val() <= 10 && newData.child('undo').val() % 1 === 0 && newData.hasChildren(['n', 't', 'c'])",
+        "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+        "t": { ".validate": "newData.val() === now" },
+        "c": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+        "$other": { ".validate": "$other.matches(/^(joker|blitz|shuffle|undo)$/)" }
+      }
+    },
     "lobbies": {
       "$lobby": {
         ".read": "auth != null",
